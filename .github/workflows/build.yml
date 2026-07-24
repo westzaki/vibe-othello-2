@@ -127,6 +127,10 @@ jobs:
         working-directory: apps/web
         run: npm run typecheck
 
+      - name: Test
+        working-directory: apps/web
+        run: npm test
+
       - name: Build
         working-directory: apps/web
         run: npm exec vite -- build
