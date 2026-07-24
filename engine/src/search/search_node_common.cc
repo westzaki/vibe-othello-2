@@ -189,30 +189,25 @@ std::optional<SearchNodeResult> prepare_search_node(SearchContext* context, Scor
   StackFrame& frame = context->stack[ply];
   frame.pv.size = 0;
 
-  frame.legal_moves = legal_moves(&context->position_state);
-  if (frame.legal_moves == 0 && opponent_legal_moves(context->position_state) == 0) {
+  const bool use_internal_exact_endgame =
+      depth <= 0 &&
+      should_use_internal_exact_endgame(context->position_state.position, context->options);
+  if (depth <= 0 && !use_internal_exact_endgame) {
+    if (!has_legal_move(context->position_state) &&
+        !opponent_has_legal_move(context->position_state)) {
+      if (note_node_visited(context)) {
+        return SearchNodeResult::stopped();
+      }
+      ++context->stats.terminal_nodes;
+      return SearchNodeResult::completed(SearchValue{
+          .score = terminal_score(context->position_state.position),
+      });
+    }
+
     if (note_node_visited(context)) {
       return SearchNodeResult::stopped();
     }
-    ++context->stats.terminal_nodes;
-    return SearchNodeResult::completed(SearchValue{
-        .score = terminal_score(context->position_state.position),
-    });
-  }
 
-  if (depth <= 0 &&
-      should_use_internal_exact_endgame(context->position_state.position, context->options)) {
-    if (should_stop_search(context)) {
-      return SearchNodeResult::stopped();
-    }
-    return search_internal_exact_endgame(context, ply);
-  }
-
-  if (note_node_visited(context)) {
-    return SearchNodeResult::stopped();
-  }
-
-  if (depth <= 0) {
     ++context->stats.leaf_nodes;
     ++context->stats.eval_calls;
     if (uses_incremental_evaluation(context->position_state)) {
@@ -231,6 +226,28 @@ std::optional<SearchNodeResult> prepare_search_node(SearchContext* context, Scor
     return SearchNodeResult::completed(SearchValue{
         .score = score,
     });
+  }
+
+  frame.legal_moves = legal_moves(&context->position_state);
+  if (frame.legal_moves == 0 && opponent_legal_moves(context->position_state) == 0) {
+    if (note_node_visited(context)) {
+      return SearchNodeResult::stopped();
+    }
+    ++context->stats.terminal_nodes;
+    return SearchNodeResult::completed(SearchValue{
+        .score = terminal_score(context->position_state.position),
+    });
+  }
+
+  if (use_internal_exact_endgame) {
+    if (should_stop_search(context)) {
+      return SearchNodeResult::stopped();
+    }
+    return search_internal_exact_endgame(context, ply);
+  }
+
+  if (note_node_visited(context)) {
+    return SearchNodeResult::stopped();
   }
 
   *tt_entry = context->transposition_table == nullptr

@@ -24,6 +24,8 @@ Production search currently includes:
 * a four-way bucketed, entry- or byte-budgeted transposition table
 * caller-owned reusable `SearchSession` state with semantic TT invalidation
 * root-once hashing with incremental move/pass updates
+* existence-only legal-move probes at heuristic leaves, with full legal masks
+  deferred to expanded nodes
 * fixed-node, fixed-time, depth, infinite, and external-stop limits
 * exact-score and WLD endgame entry points and configured handoff
 * exact-score stability bounds and zero-to-eight-empty specialized recursion
