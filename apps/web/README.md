@@ -1,19 +1,23 @@
 # Vibe Othello Web
 
-This is the first browser app skeleton for Vibe Othello.
+This is the browser app for Vibe Othello.
 
 The app uses React + Vite + TypeScript for UI and talks to the engine through a
 Web Worker. React code consumes serializable worker snapshots only. It does not
 import the Emscripten module, call `WasmCore` directly, or manipulate WASM
 memory.
 
-The minimal app supports resetting to the initial position, playing legal moves
-by clicking board markers, and manually passing when the engine reports that the
-side to move has no legal move and the position is not terminal. It also has a
-simple CPU opponent mode where the human is fixed to Black and the CPU is fixed
-to White. When that mode is on, the CPU automatically responds after human moves.
-When CPU opponent mode is off, a manual CPU move button can still play one
-bounded search move for the current side to move.
+The app has separate opening and game screens connected with hash-based routing
+that works on GitHub Pages. The opening screen supports local two-player games
+and CPU games. CPU games let the human select Black or White and choose Easy,
+Normal, or Hard. The game screen applies checked legal moves, automatically
+passes when a side has no move, automatically plays every CPU turn, and shows
+the final disc count and winner when the engine reports a terminal position.
+
+React owns screen routing, game configuration, asynchronous turn orchestration,
+and presentation. The current game state stays local to the game screen and is
+not encoded in router state. Reloading or directly opening the game route without
+an active configuration returns to the opening screen.
 
 ## Runtime WASM assets
 
@@ -66,16 +70,14 @@ from that static path, loads the bytes through `WasmCore.loadEvaluationArtifact(
 and uses the loaded artifact for CPU moves.
 
 The browser CPU search uses the `normal` algorithm preset at every difficulty,
-with a depth ceiling of 64, no node cap, and exact-score endgame search from 8
+with a depth ceiling of 64, no node cap, and exact-score root search from 14
 empty squares. Difficulty changes only the per-move time budget: Easy is 100 ms,
 Normal is 500 ms, and Hard is 1500 ms. Iterative deepening returns the last
 completed depth when the time limit interrupts a deeper iteration.
 
 Search-session reuse remains disabled until a same-condition persistent-session
-ON/OFF comparison supports changing the browser policy. CPU opponent mode is
-intentionally minimal: the human is fixed to Black, the CPU is fixed to White,
-and the same bounded CPU move command is reused for automatic responses. There
-is no side selection, cancellation UI, threaded WASM, game review UI, or
+ON/OFF comparison supports changing the browser policy. There is no hard search
+cancellation, threaded WASM, game review UI, dedicated result/settings route, or
 production-strength claim yet.
 
 ## GitHub Pages deployment
@@ -103,6 +105,7 @@ https://westzaki.github.io/vibe-othello-2/
 ```sh
 npm ci
 npm run dev
+npm test
 npm run typecheck
 npm run build
 ```

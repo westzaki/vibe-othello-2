@@ -192,12 +192,17 @@ apps/
    │  ├─ eval/
    │  └─ wasm/
    └─ src/
+      ├─ app/
+      ├─ domain/
       ├─ engine/
+      ├─ screens/
+      ├─ styles/
       └─ workers/
 ```
 
-`apps/web` owns the browser UI, Vite configuration, Worker protocol, Worker
-client, and app-specific runtime asset convention. Generated Emscripten `.mjs`
+`apps/web` owns the browser UI, hash routing, screen-local state, Vite
+configuration, Worker protocol, Worker client, and app-specific runtime asset
+convention. Generated Emscripten `.mjs`
 and `.wasm` files may be copied into `apps/web/public/wasm/` for local browser
 runs by repo-level CMake integration, but they remain ignored build artifacts.
 The committed default evaluation artifact may also be copied from `data/eval/`

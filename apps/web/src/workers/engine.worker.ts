@@ -4,20 +4,18 @@ import type {
   EmscriptenModuleFactory,
   WasmEvaluationArtifact,
   WasmPosition,
-  WasmPositionQuery,
   WasmSearchResult,
 } from "@vibe-othello/wasm-core";
 
 import type {
-  BoardCell,
   BoardSnapshot,
   CpuDifficulty,
   CpuMoveResult,
-  DiscColor,
   EngineRequest,
   EngineResponse,
   SearchSummary,
 } from "./protocol";
+import { boardSnapshotFromQuery, indexesFromBitboard } from "./snapshot";
 
 type WorkerGlobal = {
   addEventListener: (
@@ -152,7 +150,7 @@ async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
     const passResult = engine.applyPass(positionBefore);
     currentPosition = passResult.position;
     return {
-      snapshot: snapshotFromQuery(passResult.position, passResult),
+      snapshot: boardSnapshotFromQuery(passResult.position, passResult),
       cpuMove: {
         sideToMoveBefore,
         kind: "pass",
@@ -178,7 +176,7 @@ async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
     const passResult = engine.applyPass(positionBefore);
     currentPosition = passResult.position;
     return {
-      snapshot: snapshotFromQuery(passResult.position, passResult),
+      snapshot: boardSnapshotFromQuery(passResult.position, passResult),
       cpuMove: {
         sideToMoveBefore,
         kind: "pass",
@@ -206,7 +204,7 @@ async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
   const moveResult = engine.applyMove(positionBefore, squareIndex);
   currentPosition = moveResult.position;
   return {
-    snapshot: snapshotFromQuery(moveResult.position, moveResult),
+    snapshot: boardSnapshotFromQuery(moveResult.position, moveResult),
     cpuMove: {
       sideToMoveBefore,
       kind: "move",
@@ -390,44 +388,7 @@ function requiredStringField(object: JsonObject, fieldName: string, description:
 }
 
 function snapshotFromPosition(engine: WasmCore, position: WasmPosition): BoardSnapshot {
-  return snapshotFromQuery(position, engine.queryPosition(position));
-}
-
-function snapshotFromQuery(position: WasmPosition, query: WasmPositionQuery): BoardSnapshot {
-  return {
-    cells: cellsFromPosition(position),
-    sideToMove: position.sideToMove,
-    legalMoves: indexesFromBitboard(query.legalMoves),
-    hasLegalMove: query.hasLegalMove,
-    isTerminal: query.isTerminal,
-  };
-}
-
-function cellsFromPosition(position: WasmPosition): BoardCell[] {
-  const playerColor = position.sideToMove;
-  const opponentColor = opposite(playerColor);
-  const cells: BoardCell[] = Array.from({ length: 64 }, () => null);
-
-  for (let squareIndex = 0; squareIndex < 64; squareIndex += 1) {
-    const square = 1n << BigInt(squareIndex);
-    if ((position.player & square) !== 0n) {
-      cells[squareIndex] = playerColor;
-    } else if ((position.opponent & square) !== 0n) {
-      cells[squareIndex] = opponentColor;
-    }
-  }
-
-  return cells;
-}
-
-function indexesFromBitboard(bitboard: bigint): number[] {
-  const indexes: number[] = [];
-  for (let squareIndex = 0; squareIndex < 64; squareIndex += 1) {
-    if ((bitboard & (1n << BigInt(squareIndex))) !== 0n) {
-      indexes.push(squareIndex);
-    }
-  }
-  return indexes;
+  return boardSnapshotFromQuery(position, engine.queryPosition(position));
 }
 
 function searchSummaryFromResult(result: WasmSearchResult): SearchSummary {
@@ -439,10 +400,6 @@ function searchSummaryFromResult(result: WasmSearchResult): SearchSummary {
     stopped: result.stopped,
     exact: result.exact,
   };
-}
-
-function opposite(color: DiscColor): DiscColor {
-  return color === "black" ? "white" : "black";
 }
 
 function toAppErrorMessage(error: unknown): string {

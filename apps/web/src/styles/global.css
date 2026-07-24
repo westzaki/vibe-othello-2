@@ -1,0 +1,66 @@
+:root {
+  color: #4c3d35;
+  background: #fff7e8;
+  font-family:
+    ui-rounded, "Hiragino Maru Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  font-synthesis: none;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  --color-cream: #fff7e8;
+  --color-paper: #fffdf7;
+  --color-cocoa: #4c3d35;
+  --color-cocoa-soft: #7b6a5f;
+  --color-mint: #55c99a;
+  --color-mint-dark: #238665;
+  --color-mint-soft: #c9f2df;
+  --color-pink: #ff7994;
+  --color-pink-dark: #c94f6b;
+  --color-pink-soft: #ffd2dc;
+  --color-yellow: #ffd86b;
+  --color-red: #d94f5c;
+  --shadow-card: 0 20px 50px rgb(92 69 49 / 0.13);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--color-cream);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+select,
+input {
+  font: inherit;
+}
+
+button,
+label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 4px solid rgb(255 216 107 / 0.92);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
