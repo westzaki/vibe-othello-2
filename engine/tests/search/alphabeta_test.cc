@@ -179,6 +179,35 @@ TEST_CASE("alpha-beta depth zero matches reference negamax", "[search][alphabeta
   require_root_moves_match(actual, expected);
 }
 
+TEST_CASE("alpha-beta depth zero evaluates a non-terminal pass position",
+          "[search][alphabeta][leaf]") {
+  constexpr board_core::Position pass_position{
+      .player = board_core::bit(square(1, 0)),
+      .opponent = board_core::bit(square(0, 0)),
+      .side_to_move = board_core::Color::black,
+  };
+  REQUIRE_FALSE(board_core::has_legal_move(pass_position));
+  REQUIRE_FALSE(board_core::is_terminal(pass_position));
+
+  ConstantEvaluator actual_evaluator{11};
+  ConstantEvaluator expected_evaluator{11};
+  const SearchResult actual = search_fixed_depth(pass_position, actual_evaluator, Depth{0});
+  const SearchResult expected =
+      test_support::reference_negamax_fixed_depth(pass_position, expected_evaluator, Depth{0});
+
+  REQUIRE(actual.best_move == expected.best_move);
+  REQUIRE(actual.score == expected.score);
+  REQUIRE(actual.completed_depth == expected.completed_depth);
+  REQUIRE(actual.nodes == expected.nodes);
+  require_basic_stats_invariants(actual);
+  REQUIRE(actual.stats.leaf_nodes == 1);
+  REQUIRE(actual.stats.eval_calls == 1);
+  REQUIRE(actual.stats.terminal_nodes == 0);
+  REQUIRE(actual.stats.pass_nodes == 0);
+  REQUIRE(actual.pv == expected.pv);
+  require_root_moves_match(actual, expected);
+}
+
 TEST_CASE("alpha-beta fixed-depth results match reference negamax", "[search][alphabeta]") {
   DiscDifferenceEvaluator actual_evaluator;
   DiscDifferenceEvaluator expected_evaluator;

@@ -100,6 +100,18 @@ inline board_core::Bitboard opponent_legal_moves(const SearchPositionState& stat
   });
 }
 
+inline bool has_legal_move(const SearchPositionState& state) noexcept {
+  return board_core::has_legal_move(state.position);
+}
+
+inline bool opponent_has_legal_move(const SearchPositionState& state) noexcept {
+  return board_core::has_legal_move(board_core::Position{
+      .player = state.position.opponent,
+      .opponent = state.position.player,
+      .side_to_move = board_core::opposite(state.position.side_to_move),
+  });
+}
+
 inline void apply_move(SearchPositionState* state, board_core::MoveDelta delta,
                        SearchPositionUndo* undo, SearchStats* stats = nullptr) noexcept {
   *undo = SearchPositionUndo{
