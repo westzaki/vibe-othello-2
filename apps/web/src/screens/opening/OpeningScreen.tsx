@@ -1,0 +1,207 @@
+import { useState } from "react";
+
+import type { CpuDifficulty, DiscColor, GameConfig } from "../../domain/game";
+import styles from "./OpeningScreen.module.css";
+
+interface OpeningScreenProps {
+  onStart: (config: GameConfig) => void;
+}
+
+type MatchMode = GameConfig["mode"];
+
+const DIFFICULTIES: Array<{
+  value: CpuDifficulty;
+  label: string;
+  note: string;
+  icon: string;
+}> = [
+  { value: "easy", label: "やさしい", note: "まずは気軽に", icon: "🌱" },
+  { value: "normal", label: "ふつう", note: "おすすめ", icon: "🌼" },
+  { value: "hard", label: "つよい", note: "本気の勝負", icon: "🔥" },
+];
+
+export function OpeningScreen({ onStart }: OpeningScreenProps) {
+  const [mode, setMode] = useState<MatchMode>("cpu");
+  const [humanColor, setHumanColor] = useState<DiscColor>("black");
+  const [difficulty, setDifficulty] = useState<CpuDifficulty>("normal");
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onStart(mode === "twoPlayers" ? { mode } : { mode, humanColor, difficulty });
+  }
+
+  return (
+    <main className={styles.page}>
+      <section className={styles.hero} aria-labelledby="opening-title">
+        <div className={styles.logoDiscs} aria-hidden="true">
+          <span className={`${styles.logoDisc} ${styles.logoDiscBlack}`}>
+            <i />
+            <i />
+          </span>
+          <span className={styles.sparkle}>✦</span>
+          <span className={`${styles.logoDisc} ${styles.logoDiscWhite}`}>
+            <i />
+            <i />
+          </span>
+        </div>
+        <p className={styles.eyebrow}>WELCOME TO</p>
+        <h1 id="opening-title">Vibe Othello</h1>
+        <p className={styles.lead}>まるい石と、たのしい一局。</p>
+      </section>
+
+      <form className={styles.setupCard} onSubmit={submit}>
+        <fieldset className={styles.fieldset}>
+          <legend>
+            <span className={styles.step}>1</span>
+            だれと遊ぶ？
+          </legend>
+          <div className={styles.modeGrid}>
+            <ChoiceCard
+              name="mode"
+              value="twoPlayers"
+              checked={mode === "twoPlayers"}
+              onChange={() => setMode("twoPlayers")}
+              icon="👫"
+              label="ふたりで"
+              note="1台で交互に対戦"
+            />
+            <ChoiceCard
+              name="mode"
+              value="cpu"
+              checked={mode === "cpu"}
+              onChange={() => setMode("cpu")}
+              icon="🤖"
+              label="CPUと"
+              note="コンピューターと対戦"
+            />
+          </div>
+        </fieldset>
+
+        {mode === "cpu" ? (
+          <div className={styles.cpuOptions}>
+            <fieldset className={styles.fieldset}>
+              <legend>
+                <span className={styles.step}>2</span>
+                どちらの色にする？
+              </legend>
+              <div className={styles.colorGrid}>
+                <ColorChoice
+                  color="black"
+                  checked={humanColor === "black"}
+                  onChange={() => setHumanColor("black")}
+                  label="黒・先手"
+                />
+                <ColorChoice
+                  color="white"
+                  checked={humanColor === "white"}
+                  onChange={() => setHumanColor("white")}
+                  label="白・後手"
+                />
+              </div>
+            </fieldset>
+
+            <fieldset className={styles.fieldset}>
+              <legend>
+                <span className={styles.step}>3</span>
+                CPUのつよさ
+              </legend>
+              <div className={styles.difficultyGrid}>
+                {DIFFICULTIES.map((option) => (
+                  <label
+                    key={option.value}
+                    className={`${styles.difficultyChoice} ${
+                      difficulty === option.value ? styles.choiceSelected : ""
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="difficulty"
+                      value={option.value}
+                      checked={difficulty === option.value}
+                      onChange={() => setDifficulty(option.value)}
+                    />
+                    <span className={styles.difficultyIcon} aria-hidden="true">
+                      {option.icon}
+                    </span>
+                    <strong>{option.label}</strong>
+                    <small>{option.note}</small>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+        ) : null}
+
+        <button className={styles.startButton} type="submit">
+          <span aria-hidden="true">✦</span>
+          ゲームスタート
+          <span className={styles.arrow} aria-hidden="true">
+            →
+          </span>
+        </button>
+      </form>
+
+      <p className={styles.footerNote}>
+        ルールはいつものオセロ。たくさん挟んだ方の勝ち！
+      </p>
+    </main>
+  );
+}
+
+interface ChoiceCardProps {
+  name: string;
+  value: string;
+  checked: boolean;
+  onChange: () => void;
+  icon: string;
+  label: string;
+  note: string;
+}
+
+function ChoiceCard({ name, value, checked, onChange, icon, label, note }: ChoiceCardProps) {
+  return (
+    <label className={`${styles.choiceCard} ${checked ? styles.choiceSelected : ""}`}>
+      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} />
+      <span className={styles.choiceIcon} aria-hidden="true">
+        {icon}
+      </span>
+      <span>
+        <strong>{label}</strong>
+        <small>{note}</small>
+      </span>
+      <span className={styles.checkmark} aria-hidden="true">
+        ✓
+      </span>
+    </label>
+  );
+}
+
+interface ColorChoiceProps {
+  color: DiscColor;
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+}
+
+function ColorChoice({ color, checked, onChange, label }: ColorChoiceProps) {
+  return (
+    <label className={`${styles.colorChoice} ${checked ? styles.choiceSelected : ""}`}>
+      <input
+        type="radio"
+        name="human-color"
+        value={color}
+        checked={checked}
+        onChange={onChange}
+      />
+      <span className={`${styles.miniDisc} ${styles[miniDiscClass(color)]}`} />
+      <strong>{label}</strong>
+      <span className={styles.checkmark} aria-hidden="true">
+        ✓
+      </span>
+    </label>
+  );
+}
+
+function miniDiscClass(color: DiscColor): string {
+  return color === "black" ? "miniDiscBlack" : "miniDiscWhite";
+}

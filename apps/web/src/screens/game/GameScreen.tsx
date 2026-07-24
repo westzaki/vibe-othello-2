@@ -1,0 +1,64 @@
+import { isHumanColor, type GameConfig } from "../../domain/game";
+import { GameSidePanel } from "./components/GameSidePanel";
+import { GameStatusBanner } from "./components/GameStatusBanner";
+import { OthelloBoard } from "./components/OthelloBoard";
+import { PlayerScoreboard } from "./components/PlayerScoreboard";
+import styles from "./GameScreen.module.css";
+import { boardHint, modeLabel } from "./model/gamePresentation";
+import { useGameSession } from "./model/useGameSession";
+
+interface GameScreenProps {
+  config: GameConfig;
+  onExit: () => void;
+}
+
+export function GameScreen({ config, onExit }: GameScreenProps) {
+  const { state, play, restart } = useGameSession(config);
+  const snapshot = state.snapshot;
+  const interactive =
+    state.phase === "ready" &&
+    snapshot !== null &&
+    !snapshot.isTerminal &&
+    snapshot.hasLegalMove &&
+    isHumanColor(config, snapshot.sideToMove);
+
+  return (
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <button className={styles.backButton} type="button" onClick={onExit}>
+          <span aria-hidden="true">←</span>
+          設定にもどる
+        </button>
+        <div className={styles.brand}>
+          <span className={`${styles.brandDisc} ${styles.brandDiscBlack}`} />
+          <strong>Vibe Othello</strong>
+          <span className={`${styles.brandDisc} ${styles.brandDiscWhite}`} />
+        </div>
+        <span className={styles.modeBadge}>{modeLabel(config)}</span>
+      </header>
+
+      <PlayerScoreboard config={config} snapshot={snapshot} />
+      <GameStatusBanner state={state} config={config} />
+
+      <div className={styles.gameLayout}>
+        <div className={styles.boardColumn}>
+          <OthelloBoard
+            snapshot={snapshot}
+            interactive={interactive}
+            onPlay={(squareIndex) => void play(squareIndex)}
+          />
+          <p className={styles.boardHint}>
+            {interactive ? "黄色いマークをタップして石を置こう" : boardHint(state, config)}
+          </p>
+        </div>
+
+        <GameSidePanel
+          config={config}
+          state={state}
+          onRestart={() => void restart()}
+          onExit={onExit}
+        />
+      </div>
+    </main>
+  );
+}

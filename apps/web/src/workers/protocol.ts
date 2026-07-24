@@ -1,6 +1,8 @@
-export type DiscColor = "black" | "white";
+import type { CpuDifficulty, DiscColor, DiscCounts, GameResult } from "../domain/game";
+
+export type { CpuDifficulty, DiscColor, DiscCounts, GameResult } from "../domain/game";
+
 export type BoardCell = DiscColor | null;
-export type CpuDifficulty = "easy" | "normal" | "hard";
 
 export interface BoardSnapshot {
   cells: BoardCell[];
@@ -8,6 +10,8 @@ export interface BoardSnapshot {
   legalMoves: number[];
   hasLegalMove: boolean;
   isTerminal: boolean;
+  discCounts: DiscCounts;
+  result: GameResult | null;
 }
 
 export interface SearchSummary {

@@ -1,0 +1,97 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { GameEngineClient } from "../../../engine/workerClient";
+import type { BoardSnapshot } from "../../../workers/protocol";
+import { useGameSession } from "./useGameSession";
+
+function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSnapshot {
+  return {
+    cells: Array.from({ length: 64 }, () => null),
+    sideToMove,
+    legalMoves,
+    hasLegalMove: legalMoves.length > 0,
+    isTerminal: false,
+    discCounts: { black: 2, white: 2 },
+    result: null,
+  };
+}
+
+describe("useGameSession", () => {
+  it("automatically lets CPU play Black when the human selected White", async () => {
+    const initial = snapshot("black", [19]);
+    const afterCpu = snapshot("white", [18]);
+    const cpuMove = vi.fn().mockResolvedValue({
+      snapshot: afterCpu,
+      cpuMove: {
+        sideToMoveBefore: "black",
+        kind: "move",
+        squareIndex: 19,
+        search: null,
+      },
+    });
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      cpuMove,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        { mode: "cpu", humanColor: "white", difficulty: "normal" },
+        createClient,
+      ),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    expect(cpuMove).toHaveBeenCalledWith("normal");
+    expect(result.current.state.snapshot?.sideToMove).toBe("white");
+  });
+
+  it("does not call CPU in a two-player game", async () => {
+    const initial = snapshot("black", [19]);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession({ mode: "twoPlayers" }, createClient),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    expect(client.cpuMove).not.toHaveBeenCalled();
+  });
+
+  it("automatically passes a side that has no legal move", async () => {
+    const beforePass = snapshot("black", []);
+    const afterPass = snapshot("white", [18]);
+    const applyPass = vi.fn().mockResolvedValue(afterPass);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(beforePass),
+      reset: vi.fn().mockResolvedValue(beforePass),
+      applyMove: vi.fn(),
+      applyPass,
+      cpuMove: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession({ mode: "twoPlayers" }, createClient),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    expect(applyPass).toHaveBeenCalledOnce();
+    expect(result.current.state.snapshot?.sideToMove).toBe("white");
+  });
+});

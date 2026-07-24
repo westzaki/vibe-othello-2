@@ -27,10 +27,11 @@ The current app supports:
 
 * initial position and reset
 * legal-move display, checked move application, and checked pass
-* a manual CPU move for the current side
-* a minimal human-Black/CPU-White mode with automatic White replies
+* separate hash-routed opening and game screens
+* local two-player and human-versus-CPU modes
+* human Black/White selection with automatic CPU turns and automatic passes
 * Easy, Normal, and Hard CPU time budgets
-* a compact summary of the last CPU search
+* live absolute-color disc counts and terminal winner display
 * runtime loading of the committed default evaluation artifact
 * GitHub Pages builds containing generated WASM and copied evaluation assets
 
@@ -103,10 +104,12 @@ Worker fails or is disposed.
 
 ### React UI
 
-`App.tsx` owns rendering, busy/error state, board orientation, user actions,
-and the human/CPU turn policy. React consumes `BoardSnapshot` and summary
-objects only. It does not import the Emscripten module, inspect pointers,
-interpret C structs, or calculate rule state.
+The React app uses a hash router for the opening and game screens. A small game
+flow provider owns only the configuration that crosses the route boundary. The
+game screen's `useGameSession` hook owns Worker lifecycle, busy/error state, and
+the automatic pass/CPU turn loop. Screen components render serializable
+`BoardSnapshot` and summary objects only. They do not import the Emscripten
+module, inspect pointers, interpret C structs, or calculate engine rule state.
 
 ## Boundary Data
 
@@ -119,16 +122,16 @@ side_to_move
 ```
 
 The Worker converts that representation into a 64-cell absolute-color array,
-side to move, legal square indices, `hasLegalMove`, and `isTerminal`. React
-reorders square indices only for visual rank-8-to-rank-1 display; engine square
-identity remains `a1 = 0`.
+side to move, legal square indices, `hasLegalMove`, `isTerminal`, absolute disc
+counts, and a terminal-only winner. React reorders square indices only for visual
+rank-8-to-rank-1 display; engine square identity remains `a1 = 0`.
 
 Search results exposed to the app currently include best move/pass, score,
 completed depth, nodes, elapsed milliseconds, stopped, and exact. The score is
-still the engine's side-to-move-relative search score. The current UI shows the
-raw value and does not claim calibrated win probability or provide score-kind
-explanations. The result contract also includes `probcutEnabled`, which reports
-effective production-profile selection rather than whether a cut occurred.
+still the engine's side-to-move-relative search score. The current UI does not
+show the search summary or claim calibrated win probability. The result contract
+also includes `probcutEnabled`, which reports effective production-profile
+selection rather than whether a cut occurred.
 
 ## Evaluation Artifact Flow
 
@@ -227,11 +230,11 @@ smoke are not yet implemented.
 
 ## Current Limitations
 
-The browser app has no side selector, continuous evaluation view, score
-explanation, game review, opening book, hard
-cancellation, threaded WASM, or browser pthread support. CPU opponent mode is
-fixed to human Black and CPU White. The UI and presets make no Elo or
-production-strength claim.
+The browser app has no dedicated result/settings route, continuous evaluation
+view, score explanation, game review, opening book, hard cancellation, threaded
+WASM, or browser pthread support. A direct or reloaded game route has no
+persistent position and returns to the opening screen. The UI and presets make
+no Elo or production-strength claim.
 
 Threaded WASM would require a separate design for shared state and hosting
 headers. Review labels, blunder thresholds, and human explanations belong in

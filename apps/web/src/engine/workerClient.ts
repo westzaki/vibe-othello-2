@@ -1,12 +1,12 @@
 import type {
   BoardSnapshot,
-  CpuDifficulty,
   CpuMoveResult,
   EngineRequest,
   EngineRequestPayload,
   EngineResponse,
   EngineSuccessResponse,
 } from "../workers/protocol";
+import type { CpuDifficulty } from "../domain/game";
 
 type PendingRequest = {
   resolve: (response: EngineSuccessResponse) => void;
@@ -105,6 +105,17 @@ export class EngineWorkerClient {
   }
 }
 
-export function createEngineWorkerClient(): EngineWorkerClient {
+export interface GameEngineClient {
+  init(): Promise<BoardSnapshot>;
+  reset(): Promise<BoardSnapshot>;
+  applyMove(squareIndex: number): Promise<BoardSnapshot>;
+  applyPass(): Promise<BoardSnapshot>;
+  cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult>;
+  dispose(): void;
+}
+
+export type GameEngineClientFactory = () => GameEngineClient;
+
+export function createEngineWorkerClient(): GameEngineClient {
   return new EngineWorkerClient();
 }
