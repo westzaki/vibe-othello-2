@@ -504,8 +504,8 @@ export class WasmCore {
     if (exactEmpties > 60) {
       throw new Error("exactEndgameEmpties must be at most 60");
     }
-    if (maxDepth === 0 && maxNodes === 0 && maxTimeMs === 0) {
-      throw new Error("chooseOpponentMove requires maxDepth, maxNodes, or maxTimeMs");
+    if (maxDepth === 0) {
+      throw new Error("chooseOpponentMove requires maxDepth of at least 1");
     }
     if (exactEmpties !== 0 && maxNodes === 0 && maxTimeMs === 0) {
       throw new Error(

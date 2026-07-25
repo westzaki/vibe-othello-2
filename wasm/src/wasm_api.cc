@@ -739,7 +739,7 @@ uint32_t vibe_othello_wasm_choose_opponent_move_v1(
   if (!vibe_othello::wasm_adapter::internal::is_valid_search_preset(search_preset) ||
       exact_endgame_empties > 60 || best_move_probability_permille > 1000 ||
       candidate_rank_limit > vibe_othello::board_core::kSquareCount ||
-      candidate_percent_permille == 0 || candidate_percent_permille > 1000 ||
+      candidate_percent_permille == 0 || candidate_percent_permille > 1000 || max_depth == 0 ||
       max_depth > static_cast<uint32_t>(std::numeric_limits<vibe_othello::search::Depth>::max())) {
     *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
     return VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT;

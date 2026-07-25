@@ -690,6 +690,22 @@ TEST_CASE("WASM opponent policy rejects invalid selection config", "[wasm][oppon
               1000, 0, 0, 0, &result, &rank,
               &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
   REQUIRE(result.status == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+
+  SECTION("node-only limits cannot produce ranked root candidates") {
+    REQUIRE(vibe_othello_wasm_choose_opponent_move_v1(
+                artifact.get(), &position, 0, 10'000, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0,
+                1000, 1, 1000, 0, 0, 0, &result, &rank,
+                &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+    REQUIRE(result.status == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+  }
+
+  SECTION("time-only limits cannot produce ranked root candidates") {
+    REQUIRE(vibe_othello_wasm_choose_opponent_move_v1(
+                artifact.get(), &position, 0, 0, 10, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 1000,
+                1, 1000, 0, 0, 0, &result, &rank,
+                &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+    REQUIRE(result.status == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+  }
 }
 
 TEST_CASE("legacy WASM search ABI keeps empty SearchOptions behavior", "[wasm][search]") {

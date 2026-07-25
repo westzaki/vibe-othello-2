@@ -78,6 +78,13 @@ struct Summary {
   double stronger_score = 0.0;
   SideStats stronger;
   SideStats weaker;
+  struct OpeningPair {
+    std::string opening_id;
+    int valid_games = 0;
+    double stronger_score = 0.0;
+    int stronger_disc_diff_sum = 0;
+  };
+  std::vector<OpeningPair> opening_pairs;
 };
 
 template <typename Integer> std::optional<Integer> parse_integer(std::string_view text) {
@@ -382,12 +389,13 @@ void add_game(const GameResult& game, Summary* summary) {
   }
 }
 
-double rate(std::uint64_t numerator, std::uint64_t denominator) noexcept {
-  return denominator == 0 ? 0.0 : static_cast<double>(numerator) / static_cast<double>(denominator);
+double rate(double numerator, double denominator) noexcept {
+  return denominator == 0.0 ? 0.0 : numerator / denominator;
 }
 
 void write_side_stats(std::ostream& output, const SideStats& stats) {
-  output << "{\"moves\": " << stats.moves
+  output << "{\"moves\": " << stats.moves << ", \"rank_one_moves\": " << stats.rank_one
+         << ", \"rank_sum\": " << stats.rank_sum << ", \"candidate_sum\": " << stats.candidate_sum
          << ", \"rank_one_rate\": " << rate(stats.rank_one, stats.moves)
          << ", \"mean_selected_rank\": " << rate(stats.rank_sum, stats.moves)
          << ", \"mean_candidates\": " << rate(stats.candidate_sum, stats.moves)
@@ -403,10 +411,14 @@ bool write_report(const Args& args, const LoadedEvaluator& evaluator, const Summ
   if (!output)
     return false;
   output << std::fixed << std::setprecision(6);
-  output << "{\n  \"schema_version\": 1,\n  \"profile_set_measurement\": \"difficulty-v1\",\n";
+  output << "{\n  \"schema_version\": 2,\n  \"profile_set_measurement\": \"difficulty-v1\",\n";
   output << "  \"artifact_id\": \"" << arena::json_escape(evaluator.artifact_id) << "\",\n";
+  output << "  \"artifact_weights_checksum\": \"" << arena::json_escape(evaluator.weights_checksum)
+         << "\",\n";
   output << "  \"stronger_level\": " << args.stronger_level
          << ", \"weaker_level\": " << args.weaker_level << ",\n";
+  output << "  \"stronger_config\": \"" << arena::json_escape(args.stronger_config)
+         << "\",\n  \"weaker_config\": \"" << arena::json_escape(args.weaker_config) << "\",\n";
   output << "  \"seed\": " << args.seed << ", \"openings\": " << openings_used
          << ", \"games\": " << summary.games << ",\n";
   output << "  \"stronger_wins\": " << summary.stronger_wins << ", \"draws\": " << summary.draws
@@ -415,11 +427,22 @@ bool write_report(const Args& args, const LoadedEvaluator& evaluator, const Summ
   output << "  \"stronger_score_rate\": " << rate(summary.stronger_score, summary.games)
          << ", \"mean_disc_diff\": " << rate(summary.stronger_disc_diff_sum, summary.games)
          << ",\n";
+  output << "  \"stronger_score_total\": " << summary.stronger_score
+         << ", \"stronger_disc_diff_sum\": " << summary.stronger_disc_diff_sum << ",\n";
   output << "  \"stronger_move_stats\": ";
   write_side_stats(output, summary.stronger);
   output << ",\n  \"weaker_move_stats\": ";
   write_side_stats(output, summary.weaker);
-  output << "\n}\n";
+  output << ",\n  \"opening_pairs\": [\n";
+  for (std::size_t index = 0; index < summary.opening_pairs.size(); ++index) {
+    const Summary::OpeningPair& pair = summary.opening_pairs[index];
+    output << "    {\"opening_id\": \"" << arena::json_escape(pair.opening_id)
+           << "\", \"games\": 2, \"valid_games\": " << pair.valid_games
+           << ", \"stronger_score_rate\": " << pair.stronger_score / 2.0
+           << ", \"stronger_disc_diff_sum\": " << pair.stronger_disc_diff_sum << '}';
+    output << (index + 1 == summary.opening_pairs.size() ? "\n" : ",\n");
+  }
+  output << "  ]\n}\n";
   return output.good();
 }
 
@@ -450,16 +473,25 @@ int run(const Args& args) {
           ? static_cast<int>(parsed_openings->size())
           : std::min(args.opening_limit, static_cast<int>(parsed_openings->size()));
   Summary summary;
+  summary.opening_pairs.reserve(static_cast<std::size_t>(opening_count));
   for (int index = 0; index < opening_count; ++index) {
     const arena::Opening& opening = (*parsed_openings)[static_cast<std::size_t>(index)];
     const std::uint64_t opening_seed = args.seed ^ fnv1a(opening.id);
-    add_game(play_game(opening, true, *stronger, *weaker, &*evaluator, opening_seed,
-                       &summary.stronger, &summary.weaker),
-             &summary);
-    add_game(play_game(opening, false, *stronger, *weaker, &*evaluator,
-                       opening_seed ^ UINT64_C(0xd1b54a32d192ed03), &summary.stronger,
-                       &summary.weaker),
-             &summary);
+    const GameResult stronger_black = play_game(opening, true, *stronger, *weaker, &*evaluator,
+                                                opening_seed, &summary.stronger, &summary.weaker);
+    const GameResult stronger_white =
+        play_game(opening, false, *stronger, *weaker, &*evaluator,
+                  opening_seed ^ UINT64_C(0xd1b54a32d192ed03), &summary.stronger, &summary.weaker);
+    add_game(stronger_black, &summary);
+    add_game(stronger_white, &summary);
+    summary.opening_pairs.push_back(Summary::OpeningPair{
+        .opening_id = opening.id,
+        .valid_games =
+            static_cast<int>(stronger_black.valid) + static_cast<int>(stronger_white.valid),
+        .stronger_score = stronger_black.stronger_score + stronger_white.stronger_score,
+        .stronger_disc_diff_sum =
+            stronger_black.stronger_disc_diff + stronger_white.stronger_disc_diff,
+    });
   }
   if (!write_report(args, *evaluator, summary, opening_count)) {
     std::cerr << "cannot write report\n";

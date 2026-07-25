@@ -69,7 +69,7 @@ function parseEngineConfig(value: unknown, description: string): WasmOpponentCon
   }
   return {
     limits: {
-      maxDepth: requiredInteger(config, "max_depth", 0, 127),
+      maxDepth: requiredInteger(config, "max_depth", 1, 127),
       maxNodes: requiredInteger(config, "max_nodes", 0, 0xffffffff),
       maxTimeMs: requiredInteger(config, "max_time_ms", 0, 60_000),
     },

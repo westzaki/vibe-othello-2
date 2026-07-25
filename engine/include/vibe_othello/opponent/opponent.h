@@ -57,6 +57,8 @@ struct MoveResult {
   bool probcut_enabled = false;
 };
 
+// Opponent search requires max_depth >= 1 so a non-terminal root can publish
+// ranked legal candidates. Node and time limits may additionally bound it.
 [[nodiscard]] bool is_valid(const Config& config) noexcept;
 
 [[nodiscard]] search::SearchOptions

@@ -138,8 +138,10 @@ bool has_complete_candidate_set(board_core::Position position,
 
 bool is_valid(const Config& config) noexcept {
   const search::SearchLimits& limits = config.search.limits;
-  if (limits.infinite || limits.max_depth < 0 ||
-      (limits.max_depth == 0 && limits.max_nodes == 0 && limits.max_time.count() == 0)) {
+  // Opponent selection ranks a complete set of legal root moves. A depth-zero
+  // iterative search only evaluates the root and cannot provide that set, even
+  // when a node or time stop is present.
+  if (limits.infinite || limits.max_depth < 1) {
     return false;
   }
   if (limits.max_time.count() < 0 || config.search.exact_endgame_empties > 60) {

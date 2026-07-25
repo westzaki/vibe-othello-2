@@ -83,6 +83,23 @@ TEST_CASE("opponent rejects malformed selection and unbounded search configs", "
   REQUIRE_FALSE(is_valid(config));
 
   config = depth_one_config(SelectionConfig{});
+  config.search.limits = search::SearchLimits{.max_nodes = 10'000};
+  REQUIRE_FALSE(is_valid(config));
+  search::SearchSession node_only_session;
+  DiscDiffEvaluator evaluator;
+  REQUIRE(
+      choose_move(node_only_session, board_core::initial_position(), evaluator, config, 0).status ==
+      MoveStatus::invalid_config);
+
+  config = depth_one_config(SelectionConfig{});
+  config.search.limits = search::SearchLimits{.max_time = std::chrono::milliseconds{10}};
+  REQUIRE_FALSE(is_valid(config));
+  search::SearchSession time_only_session;
+  REQUIRE(
+      choose_move(time_only_session, board_core::initial_position(), evaluator, config, 0).status ==
+      MoveStatus::invalid_config);
+
+  config = depth_one_config(SelectionConfig{});
   config.search.exact_endgame_empties = 8;
   REQUIRE_FALSE(is_valid(config));
 

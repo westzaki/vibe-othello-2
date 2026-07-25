@@ -48,14 +48,30 @@ python3 tools/arena/run_difficulty_matrix.py \
   --artifact-manifest data/eval/artifacts/pattern-v2-egaroucid-lv17-full-value-v1/manifest.json \
   --openings /path/to/independent-openings.txt \
   --output-dir /path/to/local/difficulty-adjacent \
-  --seed 20260725
+  --seeds 20260725,20260726
 ```
 
 Pass `--all-pairs` to measure all 45 pairings or `--pairs 1:2,5:10` for a
-focused run. `--opening-limit` supports quick local smokes. Adjacent runs fail
-when a stronger level scores below 0.50, above the 0.75 no-cliff boundary, or
-produce an invalid game. All-pairs runs enforce ordering and validity but do
-not apply the adjacent band to non-adjacent levels.
+focused run. A formal nine-boundary adjacent run requires at least 32 opening
+pairs for each of at least two unique seeds; `--opening-limit` cannot reduce it
+below that floor. Focused and all-pairs exploratory runs may use `--seed` and a
+smaller limit.
+
+Adjacent runs fail when a stronger level's point estimate is below 0.50 or
+above the 0.75 no-cliff boundary, its paired 95% bootstrap interval leaves the
+wider 0.40-0.85 uncertainty guard band, any game is invalid, or the measured
+repository is dirty. The statistical unit is one color-swapped opening pair at
+one seed. All-pairs runs enforce ordering and validity but do not apply the
+adjacent calibration band to non-adjacent levels.
+
+Output is grouped under `seed-<seed>/`. Every pair report and `matrix.json`
+records the profile checksum and actual configs, artifact manifest and weights
+checksums, opening-corpus checksum, executable checksum, repository revision
+and dirty state, seeds, pairing, and bootstrap settings. The matrix also records
+each pair-report checksum and a deterministic checksum over the report bundle.
+Formal acceptance evidence remains local-only, but its matrix/report checksums
+and generic `$VIBE_OTHELLO_MEASUREMENTS/...` location must be retained in a
+dated `docs/experiments/` record.
 
 Arena outputs and generated opening suites are measurement artifacts and stay
 outside normal git history.

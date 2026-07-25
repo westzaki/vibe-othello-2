@@ -205,6 +205,8 @@ API, and identity mismatch keep Multi-ProbCut disabled.
 Limits remain independent from presets. The ABI requires a node or time limit when
 exact root search is enabled because exact root solving ignores `max_depth`.
 Time stopping is cooperative and may overshoot slightly.
+Opponent requests additionally require `max_depth >= 1`; the more general
+best-move APIs retain their existing node-only and time-only behavior.
 
 A long synchronous WASM search cannot consume a normal queued `postMessage`
 until control returns to the Worker event loop. The current design therefore

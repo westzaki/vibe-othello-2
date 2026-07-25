@@ -99,7 +99,9 @@ Search results expose the position-aware effective selection as
 requires a complete legal root candidate set before sampling and otherwise
 falls back to the search best move. The supplied 64-bit game seed and ply make
 the selected rank reproducible; the adapter does not own named UI levels or
-profile JSON.
+profile JSON. Unlike the general best-move search methods, opponent search
+requires `maxDepth >= 1`; a node-only or time-only depth-zero request is rejected
+because it cannot produce ranked legal root candidates.
 
 Each loaded evaluator owns a WASM-profile search session with an 8 MiB
 transposition-table byte budget. The power-of-two bucket allocator currently

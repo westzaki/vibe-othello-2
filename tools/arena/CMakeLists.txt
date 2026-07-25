@@ -166,13 +166,17 @@ if(BUILD_TESTING)
   add_test(
     NAME vibe_othello_difficulty_arena_smoke
     COMMAND
-      $<TARGET_FILE:vibe_othello_difficulty_arena>
+      ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_difficulty_matrix.py
+      --exe $<TARGET_FILE:vibe_othello_difficulty_arena>
+      --profiles ${PROJECT_SOURCE_DIR}/data/opponent/difficulty-v1.json
       --artifact-manifest
       ${PROJECT_SOURCE_DIR}/data/eval/artifacts/pattern-v2-egaroucid-lv17-full-value-v1/manifest.json
       --openings ${CMAKE_CURRENT_SOURCE_DIR}/openings/smoke.txt
-      --report-out ${CMAKE_CURRENT_BINARY_DIR}/difficulty-arena-smoke.json
-      --stronger-level 2 --weaker-level 1
-      --stronger-config normal,5,0,150,0,250,0,1000
-      --weaker-config normal,5,0,150,0,100,0,1000
+      --output-dir ${CMAKE_CURRENT_BINARY_DIR}/difficulty-arena-smoke
+      --pairs 1:2
       --seed 20260725 --opening-limit 1)
+
+  add_test(
+    NAME vibe_othello_difficulty_matrix_tests
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_difficulty_matrix.py)
 endif()

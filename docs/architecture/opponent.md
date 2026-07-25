@@ -55,20 +55,28 @@ new browser game does not repeat a fixed mistake script.
 `run_difficulty_matrix.py` reads the shared profile file, measures all adjacent
 pairs by default, and can measure all 45 level pairs with `--all-pairs`.
 Reports include W-D-L, score rate, mean disc difference, selected-rank rate,
-candidate count, node count, and invalid games.
+candidate count, node count, invalid games, and per-opening color-swap scores.
+The pair reports and matrix bind the exact profile content and resolved configs,
+artifact manifest and weights, opening corpus, measurement executable, source
+revision, and complete seed set with SHA-256 identities.
 
 Each side owns one search session per game and retains it across its turns,
 matching the Web Worker policy. Color-swapped games start with fresh sessions.
 
-An adjacent ladder is accepted when every higher level scores at least 0.50,
-no adjacent score exceeds 0.75, and every game is valid. This is a regression
-guard, not an Elo claim; profile changes still require a paired measurement on
-independently generated openings.
+A formal adjacent ladder requires at least 32 opening pairs for each of at least
+two unique seeds. Every higher level must have a point estimate in 0.50-0.75,
+zero invalid games, and a paired 95% bootstrap interval contained in the wider
+0.40-0.85 uncertainty guard band. A clean repository revision is required.
+This is a regression guard, not an Elo claim; profile changes still require a
+paired measurement on independently generated openings and a cataloged record
+under `docs/experiments/`.
 
 ## Invariants
 
 * Play profiles are exactly levels 1 through 10 and remain ordered.
 * Every search is bounded.
+* Opponent search has `max_depth >= 1`; node-only and time-only opponent configs
+  are invalid because depth zero has no ranked root candidates.
 * Exact root search requires a node or time limit.
 * Move selection only uses a complete legal candidate set.
 * Level configuration changes are made in the shared profile, not duplicated

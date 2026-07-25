@@ -179,7 +179,9 @@ uint32_t vibe_othello_wasm_search_best_move_v2(
     vibe_othello_wasm_search_result* out_result) VIBE_OTHELLO_WASM_NOEXCEPT;
 
 // Analyze all legal root moves and select one with the supplied deterministic
-// opponent policy. random_seed_low/high and ply identify the reproducible draw.
+// opponent policy. max_depth must be at least 1; node-only and time-only
+// opponent requests are invalid because depth zero has no ranked root moves.
+// random_seed_low/high and ply identify the reproducible draw.
 uint32_t vibe_othello_wasm_choose_opponent_move_v1(
     uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
     uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,

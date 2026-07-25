@@ -24,6 +24,10 @@ declare module "@vibe-othello/wasm-core" {
     maxTimeMs?: number;
   }
 
+  export interface WasmOpponentSearchLimits extends WasmSearchLimits {
+    maxDepth: number;
+  }
+
   export type WasmSearchPreset = "easy" | "normal" | "hard";
 
   export interface WasmSearchResult {
@@ -40,7 +44,7 @@ declare module "@vibe-othello/wasm-core" {
   }
 
   export interface WasmOpponentConfig {
-    limits: WasmSearchLimits;
+    limits: WasmOpponentSearchLimits;
     preset: WasmSearchPreset;
     exactEndgameEmpties: number;
     bestMoveProbabilityPermille: number;

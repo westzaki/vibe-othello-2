@@ -129,6 +129,40 @@ assert.equal(hasLegalMoveBit(initialQuery.legalMoves, opponentMove.bestMoveSquar
 assert.ok(opponentMove.selectedRank >= 2);
 assert.equal(opponentMove.candidateCount, 4);
 assert.throws(
+  () =>
+    artifact.chooseOpponentMove(
+      initialPosition,
+      {
+        limits: { maxNodes: 10_000 },
+        preset: "easy",
+        exactEndgameEmpties: 0,
+        bestMoveProbabilityPermille: 1000,
+        candidateRankLimit: 1,
+        candidatePercentPermille: 1000,
+      },
+      123n,
+      0,
+    ),
+  /requires maxDepth of at least 1/,
+);
+assert.throws(
+  () =>
+    artifact.chooseOpponentMove(
+      initialPosition,
+      {
+        limits: { maxTimeMs: 10 },
+        preset: "easy",
+        exactEndgameEmpties: 0,
+        bestMoveProbabilityPermille: 1000,
+        candidateRankLimit: 1,
+        candidatePercentPermille: 1000,
+      },
+      123n,
+      0,
+    ),
+  /requires maxDepth of at least 1/,
+);
+assert.throws(
   () => artifact.searchBestMoveWithPreset(initialPosition, { maxDepth: 1 }, "invalid"),
   /invalid search preset/,
 );
