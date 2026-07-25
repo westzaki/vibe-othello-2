@@ -43,6 +43,17 @@ trained_phase_mask_for(const std::optional<std::vector<std::uint8_t>>& trained_p
   return mask;
 }
 
+constexpr vibe_othello::search::SearchSessionConfig wasm_search_session_config() noexcept {
+  return vibe_othello::search::SearchSessionConfig{
+      .profile = vibe_othello::search::SearchPlatformProfile::wasm,
+      .transposition_table =
+          vibe_othello::search::TranspositionTableConfig{
+              .capacity = 8 * 1024 * 1024,
+              .unit = vibe_othello::search::TranspositionTableCapacityUnit::bytes,
+          },
+  };
+}
+
 struct WasmEvaluationArtifact {
   explicit WasmEvaluationArtifact(vibe_othello::evaluation::LoadedPatternArtifactBytes artifact)
       : artifact_id(std::move(artifact.artifact_id)),
@@ -54,14 +65,7 @@ struct WasmEvaluationArtifact {
         trained_phases(std::move(artifact.trained_phases)),
         evaluator(std::move(artifact.weights), std::move(artifact.feature_set), trained_phases,
                   artifact.fallback_additive_through_phase),
-        search_session(vibe_othello::search::SearchSessionConfig{
-            .profile = vibe_othello::search::SearchPlatformProfile::wasm,
-            .transposition_table =
-                vibe_othello::search::TranspositionTableConfig{
-                    .capacity = 8 * 1024 * 1024,
-                    .unit = vibe_othello::search::TranspositionTableCapacityUnit::bytes,
-                },
-        }) {}
+        search_session(wasm_search_session_config()) {}
 
   std::string artifact_id;
   std::string pattern_set_id;
@@ -945,12 +949,10 @@ uint32_t vibe_othello_wasm_analyze_root_moves_v1(
             },
     };
 
-    if (!artifact->retain_search_session) {
-      artifact->search_session.clear();
-    }
-    vibe_othello::opponent::MoveResult result = vibe_othello::opponent::choose_move(
-        artifact->search_session, engine_position, artifact->evaluator, config, 0,
-        runtime_identity(*artifact));
+    vibe_othello::search::SearchSession analysis_session{wasm_search_session_config()};
+    vibe_othello::opponent::MoveResult result =
+        vibe_othello::opponent::choose_move(analysis_session, engine_position, artifact->evaluator,
+                                            config, 0, runtime_identity(*artifact));
     if (result.status != vibe_othello::opponent::MoveStatus::ok || !result.complete_candidate_set ||
         !result.move.has_value()) {
       *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED);

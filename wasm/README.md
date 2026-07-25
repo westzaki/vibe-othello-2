@@ -120,7 +120,10 @@ a move. It returns up to the caller-requested number of candidates in
 descending score order, including each move's completed depth, exact flag, and
 bound. Each candidate also preserves its score kind. Analysis requires
 `maxDepth >= 1`; incomplete root candidate sets fail instead of presenting a
-partial ranking.
+partial ranking. Every analysis request uses a fresh WASM-profile search
+session and does not read or mutate the evaluator-owned session used by normal
+and opponent searches. This keeps analysis repeatable and prevents it from
+changing later CPU search ordering or TT contents.
 
 Each loaded evaluator owns a WASM-profile search session with an 8 MiB
 transposition-table byte budget. The power-of-two bucket allocator currently

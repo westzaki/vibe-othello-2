@@ -229,6 +229,8 @@ uint32_t vibe_othello_wasm_choose_opponent_move_v1(
 // Analyze a complete legal root move set and return the strongest candidates
 // in descending score order. The candidate buffer may request up to 64 moves.
 // max_depth must be at least 1 so the completed result contains root moves.
+// Each call uses fresh search state and does not mutate the evaluator's retained
+// search session.
 uint32_t vibe_othello_wasm_analyze_root_moves_v1(
     uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
     uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,
