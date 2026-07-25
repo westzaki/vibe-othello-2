@@ -67,9 +67,10 @@ search_options_for_config(const SearchConfig& config,
 
 // Analyze every root move at the last completed depth, then choose a move using
 // a deterministic rank-weighted policy. When the deterministic selection draw
-// resolves to rank one, bounded sibling reports are used outside exact endgames
-// to avoid redundant root re-searches. random_key is caller-owned so browser,
-// native Arena, and tests can reproduce the same choice.
+// resolves to rank one, bounded sibling reports are used when neither exact
+// endgame nor a reachable selective ProbCut depth requires exact root reports.
+// random_key is caller-owned so browser, native Arena, and tests can reproduce
+// the same choice.
 [[nodiscard]] MoveResult choose_move(search::SearchSession& session, board_core::Position position,
                                      const search::Evaluator& evaluator, const Config& config,
                                      std::uint64_t random_key,

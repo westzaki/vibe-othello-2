@@ -21,6 +21,15 @@ public:
   }
 };
 
+constexpr search::ProbCutRuntimeIdentityV1 kReviewedProbCutIdentity{
+    .evaluator_family = "pattern-v2-endgame-lite",
+    .artifact_family = "pattern-v2-egaroucid-lv17-full-value-v1",
+    .weights_checksum = "0xfe3d38f9",
+    .score_scale = 100,
+    .trained_phase_mask = search::kAllProbCutPhasesMask,
+    .fallback_additive_through_phase = 9,
+};
+
 board_core::Position position_after_fixed_choices(std::initializer_list<std::size_t> choices) {
   board_core::Position position = board_core::initial_position();
   for (const std::size_t choice : choices) {
@@ -116,6 +125,7 @@ TEST_CASE("rank-one opponent draw skips exact sibling re-searches", "[opponent]"
       search_options_for_config(best_only.search));
 
   REQUIRE(optimized.status == MoveStatus::ok);
+  REQUIRE_FALSE(optimized.probcut_enabled);
   REQUIRE(optimized.selected_rank == 1);
   REQUIRE(optimized.move == reference.best_move);
   REQUIRE(optimized.search.score == reference.score);
@@ -132,6 +142,76 @@ TEST_CASE("rank-one opponent draw skips exact sibling re-searches", "[opponent]"
                         return root_move.bound == search::BoundType::exact;
                       }));
   REQUIRE(optimized.search.nodes < reference.nodes);
+}
+
+TEST_CASE("rank-one opponent draw uses the fast path below ProbCut depth", "[opponent]") {
+  const board_core::Position position =
+      position_after_fixed_choices({3, 2, 1, 0, 2, 3, 0, 1, 2, 0});
+  const Config config{
+      .search =
+          SearchConfig{
+              .limits = search::SearchLimits{.max_depth = 5, .max_nodes = 1'000'000},
+              .preset = SearchPreset::hard,
+              .exact_endgame_empties = 8,
+          },
+      .selection = SelectionConfig{},
+  };
+  DiscDiffEvaluator optimized_evaluator;
+  DiscDiffEvaluator reference_evaluator;
+  search::SearchSession optimized_session;
+  search::SearchSession reference_session;
+
+  const MoveResult optimized = choose_move(optimized_session, position, optimized_evaluator, config,
+                                           0, kReviewedProbCutIdentity);
+  const search::SearchResult reference = search::search_iterative(
+      reference_session, position, reference_evaluator, config.search.limits,
+      search_options_for_config(config.search, kReviewedProbCutIdentity));
+
+  REQUIRE(optimized.status == MoveStatus::ok);
+  REQUIRE(optimized.probcut_enabled);
+  REQUIRE(optimized.search.stats.probcut_attempts == 0);
+  REQUIRE(reference.stats.probcut_attempts == 0);
+  REQUIRE(optimized.move == reference.best_move);
+  REQUIRE(std::any_of(optimized.search.root_moves.begin(), optimized.search.root_moves.end(),
+                      [](const search::RootMoveInfo& root_move) {
+                        return root_move.bound != search::BoundType::exact;
+                      }));
+  REQUIRE(std::all_of(reference.root_moves.begin(), reference.root_moves.end(),
+                      [](const search::RootMoveInfo& root_move) {
+                        return root_move.bound == search::BoundType::exact;
+                      }));
+  REQUIRE(optimized.search.nodes < reference.nodes);
+}
+
+TEST_CASE("rank-one opponent draw keeps exact sibling reports with ProbCut", "[opponent]") {
+  const board_core::Position position =
+      position_after_fixed_choices({3, 2, 1, 0, 2, 3, 0, 1, 2, 0});
+  const Config config{
+      .search =
+          SearchConfig{
+              .limits = search::SearchLimits{.max_depth = 8, .max_nodes = 1'000'000},
+              .preset = SearchPreset::hard,
+              .exact_endgame_empties = 8,
+          },
+      .selection = SelectionConfig{},
+  };
+  DiscDiffEvaluator evaluator;
+  search::SearchSession session;
+
+  const MoveResult result =
+      choose_move(session, position, evaluator, config, 0, kReviewedProbCutIdentity);
+
+  REQUIRE(result.status == MoveStatus::ok);
+  REQUIRE(result.probcut_enabled);
+  REQUIRE(result.search.completed_depth == 8);
+  REQUIRE(result.selected_rank == 1);
+  REQUIRE(result.move == result.search.best_move);
+  REQUIRE(result.complete_candidate_set);
+  REQUIRE(result.search.stats.probcut_attempts > 0);
+  REQUIRE(std::all_of(result.search.root_moves.begin(), result.search.root_moves.end(),
+                      [](const search::RootMoveInfo& root_move) {
+                        return root_move.bound == search::BoundType::exact;
+                      }));
 }
 
 TEST_CASE("rank-one opponent exact root retains every solved candidate", "[opponent]") {

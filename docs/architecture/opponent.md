@@ -20,8 +20,13 @@ only depend on the legal candidate count, configuration, and caller-owned key.
 When it resolves to rank one, the midgame uses single-PV reporting: search still
 visits every legal root move, but non-best siblings may keep bounds instead of
 being re-searched solely to publish exact scores. A non-best draw retains exact
-all-root reporting. Root exact-endgame solves also retain it so their complete
-solved candidate set remains available for diagnostics.
+all-root reporting. The fast path is also disabled when normalized ProbCut has
+a calibrated depth reachable below the requested root depth, because a
+selective scout bound may require the full-window root re-search to correct a
+false cut. A configured profile whose shallow root limit cannot reach any such
+depth remains on the fast path. Root exact-endgame solves retain all-root
+reporting so their complete solved candidate set remains available for
+diagnostics.
 
 `data/opponent/difficulty-v1.json` is the shared profile source. The Web app
 loads its labels and engine parameters at build time; the native difficulty
@@ -90,7 +95,8 @@ under `docs/experiments/`.
 * Exact root search requires a node or time limit.
 * Move selection only uses a complete legal candidate set.
 * A non-best selection only uses exact all-root scores; a rank-one selection
-  may use bounded sibling reports because siblings cannot be selected.
+  may use bounded sibling reports only when selective ProbCut cannot run below
+  the root at the requested depth.
 * Level configuration changes are made in the shared profile, not duplicated
   in React or the Worker.
 * The coach profile is separate from all playable levels.

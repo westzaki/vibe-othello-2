@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstddef>
 #include <limits>
+#include <span>
 #include <vector>
 
 namespace vibe_othello::opponent {
@@ -61,6 +62,25 @@ void apply_root_position_policy(board_core::Position position,
   if (uses_root_exact_endgame(position, *options)) {
     options->probcut_options = {};
   }
+}
+
+bool probcut_may_run_below_root(
+    search::SearchLimits limits,
+    const search::ResolvedProbCutConfigurationV1& configuration) noexcept {
+  if (!configuration.enabled() || configuration.options.calibration_profile == nullptr) {
+    return false;
+  }
+
+  const search::ProbCutOptionsV1& options = configuration.options;
+  const std::span<const search::ProbCutDepthPairV1> depth_pairs =
+      options.ordered_depth_pairs.empty() ? options.calibration_profile->validated_pair_order
+                                          : options.ordered_depth_pairs;
+  return std::any_of(depth_pairs.begin(), depth_pairs.end(), [&](const auto pair) {
+    // A normal root move consumes one ply, so its deepest scout child is one
+    // shallower than the requested root depth. Below that threshold ProbCut
+    // cannot produce the selective bound that exact root reporting corrects.
+    return pair.deep_depth >= options.minimum_depth && pair.deep_depth < limits.max_depth;
+  });
 }
 
 bool root_move_less(const search::RootMoveInfo& left, const search::RootMoveInfo& right) noexcept {
@@ -223,11 +243,16 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
       select_candidate_index(eligible_count, config.selection, random_key);
   const bool selects_best_move = preselected_index == 0;
   search::SearchOptions options = search_options_for_config(config.search, runtime_identity);
-  if (selects_best_move && !uses_root_exact_endgame(position, options)) {
+  const bool root_exact_endgame = uses_root_exact_endgame(position, options);
+  apply_root_position_policy(position, &options);
+  const search::ResolvedProbCutConfigurationV1 probcut_configuration =
+      search::resolve_probcut_configuration(options.probcut_options);
+  const bool probcut_may_run =
+      probcut_may_run_below_root(config.search.limits, probcut_configuration);
+  if (selects_best_move && !root_exact_endgame && !probcut_may_run) {
     options.reporting.multi_pv = 1;
   }
-  apply_root_position_policy(position, &options);
-  output.probcut_enabled = options.probcut_options.use_probcut;
+  output.probcut_enabled = probcut_configuration.enabled();
   output.search =
       search::search_iterative(session, position, evaluator, config.search.limits, options);
 
