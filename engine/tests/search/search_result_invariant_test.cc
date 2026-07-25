@@ -54,7 +54,6 @@ void require_wld_score(Score score) {
 void require_score_kind_matches_score(const SearchResult& result) {
   if (result.score_kind == ScoreKind::unavailable) {
     REQUIRE(result.stopped);
-    REQUIRE_FALSE(result.best_move.has_value());
     REQUIRE(result.pv.size == 0);
     return;
   }
@@ -229,6 +228,24 @@ TEST_CASE("stopped root publication does not expose an exact root before complet
   REQUIRE(stop_result.score_kind == ScoreKind::unavailable);
   REQUIRE_FALSE(stop_result.best_move.has_value());
   REQUIRE(stop_result.root_moves.empty());
+}
+
+TEST_CASE("stopped iterative search still publishes a legal emergency move",
+          "[search][result][limits]") {
+  const board_core::Position position = board_core::initial_position();
+  DiscDifferenceEvaluator evaluator;
+  std::atomic_bool stop_requested{true};
+
+  const SearchResult result = search_iterative(
+      position, evaluator, SearchLimits{.max_depth = Depth{12}, .stop_requested = &stop_requested});
+
+  require_search_result_invariants(position, result);
+  REQUIRE(result.stopped);
+  REQUIRE(result.score_kind == ScoreKind::unavailable);
+  REQUIRE(result.best_move.has_value());
+  REQUIRE(result.completed_depth == 0);
+  REQUIRE(result.pv.size == 0);
+  REQUIRE(result.root_moves.empty());
 }
 
 TEST_CASE("midgame forced-pass root move remains legal and replayable",

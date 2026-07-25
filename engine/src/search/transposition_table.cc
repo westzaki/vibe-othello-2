@@ -52,12 +52,12 @@ TTEntry make_entry(board_core::PositionHash key, Depth depth, Score score, Bound
   return TTEntry{
       .key = key,
       .depth = depth,
-      .score = score,
-      .bound = bound,
+      .score = static_cast<std::int16_t>(score),
       .best_move = best_move.value_or(board_core::make_pass()),
-      .has_best_move = best_move.has_value(),
       .generation = generation,
+      .bound = bound,
       .kind = kind,
+      .has_best_move = best_move.has_value(),
       .selective = selective,
       .occupied = true,
   };

@@ -191,6 +191,36 @@ make_fixed_pattern_definitions(PatternSymmetryPolicy edge_symmetry,
   return definitions;
 }
 
+[[nodiscard]] std::vector<PatternDefinition> make_line_complete_pattern_definitions() {
+  std::vector<PatternDefinition> definitions = make_endgame_lite_pattern_definitions();
+  definitions.push_back(PatternDefinition{
+      .id = "inner-line-8-outer",
+      .length = 8,
+      .squares = line(0, 2, 1, 0, 8),
+  });
+  definitions.push_back(PatternDefinition{
+      .id = "inner-line-8-center",
+      .length = 8,
+      .squares = line(0, 3, 1, 0, 8),
+  });
+  definitions.push_back(PatternDefinition{
+      .id = "diagonal-6",
+      .length = 6,
+      .squares = line(2, 0, 1, 1, 6),
+  });
+  definitions.push_back(PatternDefinition{
+      .id = "diagonal-5",
+      .length = 5,
+      .squares = line(3, 0, 1, 1, 5),
+  });
+  definitions.push_back(PatternDefinition{
+      .id = "diagonal-4",
+      .length = 4,
+      .squares = line(4, 0, 1, 1, 4),
+  });
+  return definitions;
+}
+
 [[nodiscard]] std::optional<std::uint8_t> checked_canonical_length(std::size_t length) noexcept {
   if (length == 0 || length > kMaxPatternLengthForUint32Size) {
     return std::nullopt;
@@ -350,6 +380,14 @@ const PatternSet& endgame_lite_pattern_set() noexcept {
   static const PatternSet pattern_set{
       .id = "pattern-v2-endgame-lite",
       .patterns = make_endgame_lite_pattern_definitions(),
+  };
+  return pattern_set;
+}
+
+const PatternSet& line_complete_pattern_set() noexcept {
+  static const PatternSet pattern_set{
+      .id = "pattern-v3-line-complete",
+      .patterns = make_line_complete_pattern_definitions(),
   };
   return pattern_set;
 }

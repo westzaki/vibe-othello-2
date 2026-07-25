@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -22,21 +23,25 @@ enum class TTEntryKind : std::uint8_t {
 struct TTEntry {
   board_core::PositionHash key = 0;
   Depth depth = 0;
-  Score score = 0;
-  BoundType bound = BoundType::exact;
+  std::int16_t score = 0;
   board_core::Move best_move = board_core::make_pass();
-  bool has_best_move = false;
   std::uint8_t generation = 0;
-  TTEntryKind kind = TTEntryKind::midgame;
-  bool selective = false;
-  bool occupied = false;
+  BoundType bound : 2 = BoundType::exact;
+  TTEntryKind kind : 2 = TTEntryKind::midgame;
+  bool has_best_move : 1 = false;
+  bool selective : 1 = false;
+  bool occupied : 1 = false;
 };
+
+static_assert(kScoreLoss >= std::numeric_limits<std::int16_t>::min());
+static_assert(kScoreWin <= std::numeric_limits<std::int16_t>::max());
+static_assert(sizeof(TTEntry) == 16, "four TT entries must fit in one 64-byte cache line");
 
 class TranspositionTable {
 public:
   static constexpr std::size_t kBucketWidth = 4;
   static constexpr std::size_t kDefaultEntryCount = 65'536;
-  static constexpr std::size_t kMaxBucketCount = std::size_t{1} << 20;
+  static constexpr std::size_t kMaxBucketCount = std::size_t{1} << 24;
 
   explicit TranspositionTable(std::size_t requested_entries = kDefaultEntryCount);
   explicit TranspositionTable(TranspositionTableConfig config) noexcept;
@@ -66,9 +71,12 @@ public:
   TranspositionTableAllocation allocation() const noexcept;
 
 private:
-  struct TTBucket {
+  struct alignas(64) TTBucket {
     std::array<TTEntry, kBucketWidth> entries{};
   };
+
+  static_assert(sizeof(TTBucket) == 64, "TT buckets must fit in one cache line");
+  static_assert(alignof(TTBucket) == 64, "TT buckets must start on a cache-line boundary");
 
   std::size_t index_for(board_core::PositionHash key) const noexcept;
   void store_entry(board_core::PositionHash key, Depth depth, Score score, BoundType bound,

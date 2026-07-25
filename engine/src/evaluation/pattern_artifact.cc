@@ -277,6 +277,12 @@ parse_trained_phases(std::string_view json, std::string_view manifest_label, std
         .feature_set = endgame_lite_pattern_feature_set(),
     };
   }
+  if (id == line_complete_pattern_set().id) {
+    return PatternRuntime{
+        .pattern_set = &line_complete_pattern_set(),
+        .feature_set = line_complete_pattern_feature_set(),
+    };
+  }
   return std::nullopt;
 }
 

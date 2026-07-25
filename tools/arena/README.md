@@ -376,11 +376,12 @@ node or time cap because exact root search does not use the depth cap.
 The versioned `full-game-artifact-arena-v5` report records every engine search
 call separately for candidate and baseline: completed depth, nanosecond-resolution elapsed time,
 public node/evaluator/TT/PVS/aspiration/IID/endgame/selective counters, exact
-and stopped flags, side to move, occupied count, and runtime phase. It also
+and stopped flags, an explicit emergency-move flag, side to move, occupied count, and runtime
+phase. It also
 contains per-engine aggregates, phase and side-to-move buckets, depth
-percentiles, TT rates, time-budget overshoot, and a deterministic opening-pair
-cluster-bootstrap 95% interval. The confidence interval resamples opening
-pairs, never individual games.
+percentiles, emergency-move counts, TT rates, time-budget overshoot, and a
+deterministic opening-pair cluster-bootstrap 95% interval. The confidence
+interval resamples opening pairs, never individual games.
 
 Schema v5 removes incremental touched-instance telemetry so recursive
 evaluation does not pay for diagnostic-only bookkeeping. Schema v4 retained
@@ -413,10 +414,17 @@ The CLI rejects an omitted mode, a missing corresponding limit, and mixed
 depth/node/time limits. Time limits are cooperative and may overshoot, which is
 measured in the report.
 
+If a node or time limit stops iterative search before depth one completes, the
+engine supplies a deterministic legal emergency move. The call remains marked
+`stopped`, with `completed_depth` zero and an unavailable score, but the game
+continues and is not failed solely for missing a searched move.
+
 `strength_gate.eligible` additionally requires zero failed and illegal games,
 complete opening pairs, at least `--minimum-opening-pairs`, and non-empty
-candidate and baseline telemetry. The paired interval remains available for an
-invalid run but is marked `descriptive_only`.
+candidate and baseline telemetry. Candidate or baseline emergency-move counts
+must also both be zero: emergency moves keep games valid but do not constitute
+completed-search strength evidence. The paired interval remains available when
+the gate is ineligible but is marked `descriptive_only`.
 
 Use the local-only sanity companion to verify same-artifact, color-swap, and
 candidate/baseline argument-order behavior:

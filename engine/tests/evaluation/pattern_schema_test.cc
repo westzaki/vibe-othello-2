@@ -180,6 +180,56 @@ TEST_CASE("endgame-lite pattern set adds bounded late-phase families after buro-
   REQUIRE(validate_pattern_set(pattern_set).ok());
 }
 
+TEST_CASE("line-complete pattern set adds the missing inner lines and short diagonals",
+          "[evaluation][pattern_schema]") {
+  const PatternSet& pattern_set = line_complete_pattern_set();
+  const PatternFeatureSet feature_set = line_complete_pattern_feature_set();
+
+  REQUIRE(pattern_set.id == "pattern-v3-line-complete");
+  REQUIRE(feature_set.id == pattern_set.id);
+  REQUIRE(pattern_set.patterns.size() == 16);
+  REQUIRE(feature_set.tables.size() == pattern_set.patterns.size());
+
+  const std::vector<std::string> expected_ids{"edge-8",
+                                              "near-edge-8",
+                                              "diagonal-8",
+                                              "diagonal-7",
+                                              "corner-2x5",
+                                              "corner-3x3",
+                                              "corner-2x4-8",
+                                              "edge-plus-x-10",
+                                              "corner-wing-8",
+                                              "near-edge-segment-8",
+                                              "diagonal-corner-8",
+                                              "inner-line-8-outer",
+                                              "inner-line-8-center",
+                                              "diagonal-6",
+                                              "diagonal-5",
+                                              "diagonal-4"};
+  const std::vector<std::uint8_t> expected_lengths{8, 8, 8, 7, 10, 9, 8, 10,
+                                                   8, 8, 8, 8, 8,  6, 5, 4};
+  const std::vector<std::size_t> expected_instances{4, 4, 2, 4, 8, 4, 8, 4, 8, 8, 4, 4, 4, 4, 4, 4};
+
+  std::size_t instance_count = 0;
+  std::uint32_t phase_stride = 1;
+  for (std::size_t index = 0; index < pattern_set.patterns.size(); ++index) {
+    const PatternDefinition& pattern = pattern_set.patterns[index];
+    const PatternFeatureTable& table = feature_set.tables[index];
+    REQUIRE(pattern.id == expected_ids[index]);
+    REQUIRE(pattern.length == expected_lengths[index]);
+    REQUIRE(pattern.symmetry_policy == PatternSymmetryPolicy::none);
+    REQUIRE(table.pattern_id == pattern.id);
+    REQUIRE(table.pattern_length == pattern.length);
+    REQUIRE(table.instances.size() == expected_instances[index]);
+    instance_count += table.instances.size();
+    phase_stride += pattern_size(pattern.length);
+  }
+
+  REQUIRE(instance_count == 78);
+  REQUIRE(phase_stride == 200071);
+  REQUIRE(validate_pattern_set(pattern_set).ok());
+}
+
 TEST_CASE("pattern schema validation accepts valid definitions", "[evaluation][pattern_schema]") {
   const PatternDefinition pattern = valid_pattern();
 

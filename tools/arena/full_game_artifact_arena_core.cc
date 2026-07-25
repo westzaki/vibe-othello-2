@@ -136,6 +136,7 @@ void add(TelemetrySummary* summary, const SearchTelemetry& record) {
   add_search_stats(&summary->stats, record.stats);
   summary->incremental_eval_enabled_searches += record.stats.incremental_eval_enabled ? 1U : 0U;
   summary->stopped_searches += record.stopped ? 1U : 0U;
+  summary->emergency_move_calls += record.emergency_move ? 1U : 0U;
   summary->exact_handoff_uses += record.exact_handoff_used ? 1U : 0U;
   summary->exact_root_searches += record.exact_root_search ? 1U : 0U;
   summary->exact_searches += record.exact ? 1U : 0U;
@@ -171,6 +172,8 @@ SearchTelemetry make_search_telemetry(EngineRole role, std::string side_to_move,
       .stats = result.stats,
       .exact = result.exact,
       .stopped = result.stopped,
+      .emergency_move = result.stopped && result.completed_depth == search::Depth{0} &&
+                        result.best_move.has_value(),
       .exact_handoff_used = result.stats.endgame_nodes > 0,
       .exact_root_search = exact_root_search,
       .time_budget_applies = time_budget_ns.has_value(),
@@ -303,6 +306,8 @@ bool argument_order_is_complementary(const BootstrapInterval& forward, int forwa
 StrengthGateSummary evaluate_strength_gate(std::size_t failed_games, std::size_t illegal_games,
                                            std::size_t incomplete_pairs, std::size_t opening_pairs,
                                            std::size_t minimum_opening_pairs,
+                                           std::size_t candidate_emergency_move_calls,
+                                           std::size_t baseline_emergency_move_calls,
                                            bool candidate_telemetry_present,
                                            bool baseline_telemetry_present) {
   StrengthGateSummary gate;
@@ -317,6 +322,12 @@ StrengthGateSummary evaluate_strength_gate(std::size_t failed_games, std::size_t
   }
   if (opening_pairs < minimum_opening_pairs) {
     gate.reasons.emplace_back("insufficient_opening_pairs");
+  }
+  if (candidate_emergency_move_calls != 0) {
+    gate.reasons.emplace_back("candidate_emergency_move_calls_nonzero");
+  }
+  if (baseline_emergency_move_calls != 0) {
+    gate.reasons.emplace_back("baseline_emergency_move_calls_nonzero");
   }
   if (!candidate_telemetry_present) {
     gate.reasons.emplace_back("candidate_telemetry_missing");

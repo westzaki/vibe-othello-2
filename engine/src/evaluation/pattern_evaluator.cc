@@ -475,6 +475,47 @@ PatternFeatureSet endgame_lite_pattern_feature_set() {
   };
 }
 
+PatternFeatureSet line_complete_pattern_feature_set() {
+  PatternFeatureSet feature_set = endgame_lite_pattern_feature_set();
+  feature_set.id = "pattern-v3-line-complete";
+  feature_set.tables.push_back(table("inner-line-8-outer", 8,
+                                     {
+                                         line(0, 2, 1, 0, 8),
+                                         line(0, 5, 1, 0, 8),
+                                         line(2, 0, 0, 1, 8),
+                                         line(5, 0, 0, 1, 8),
+                                     }));
+  feature_set.tables.push_back(table("inner-line-8-center", 8,
+                                     {
+                                         line(0, 3, 1, 0, 8),
+                                         line(0, 4, 1, 0, 8),
+                                         line(3, 0, 0, 1, 8),
+                                         line(4, 0, 0, 1, 8),
+                                     }));
+  feature_set.tables.push_back(table("diagonal-6", 6,
+                                     {
+                                         line(2, 0, 1, 1, 6),
+                                         line(0, 2, 1, 1, 6),
+                                         line(5, 0, -1, 1, 6),
+                                         line(7, 2, -1, 1, 6),
+                                     }));
+  feature_set.tables.push_back(table("diagonal-5", 5,
+                                     {
+                                         line(3, 0, 1, 1, 5),
+                                         line(0, 3, 1, 1, 5),
+                                         line(4, 0, -1, 1, 5),
+                                         line(7, 3, -1, 1, 5),
+                                     }));
+  feature_set.tables.push_back(table("diagonal-4", 4,
+                                     {
+                                         line(4, 0, 1, 1, 4),
+                                         line(0, 4, 1, 1, 4),
+                                         line(3, 0, -1, 1, 4),
+                                         line(7, 4, -1, 1, 4),
+                                     }));
+  return feature_set;
+}
+
 PatternEvaluator::PatternEvaluator(PatternWeights weights, PatternFeatureSet feature_set)
     : feature_set_(std::move(feature_set)) {
   validate_pattern_evaluator_inputs(weights, feature_set_);
@@ -491,6 +532,9 @@ PatternEvaluator::PatternEvaluator(PatternWeights weights, PatternFeatureSet fea
   for (const PatternWeightTable& table : weight_tables) {
     total_weight_count += table.weights.size();
   }
+  if (total_weight_count > std::numeric_limits<std::uint32_t>::max()) {
+    throw std::invalid_argument("pattern evaluator weights exceed addressable offset range");
+  }
   flat_weights_.reserve(total_weight_count);
   table_phase_offsets_.resize(static_cast<std::size_t>(phase_count) * weight_tables.size());
   for (std::size_t table_index = 0; table_index < weight_tables.size(); ++table_index) {
@@ -500,7 +544,7 @@ PatternEvaluator::PatternEvaluator(PatternWeights weights, PatternFeatureSet fea
     flat_weights_.insert(flat_weights_.end(), table.weights.begin(), table.weights.end());
     for (std::uint8_t phase = 0; phase < phase_count; ++phase) {
       table_phase_offsets_[static_cast<std::size_t>(phase) * weight_tables.size() + table_index] =
-          table_start + static_cast<std::size_t>(phase) * table_size;
+          static_cast<std::uint32_t>(table_start + static_cast<std::size_t>(phase) * table_size);
     }
   }
   const bool weights_fit_int16 =
@@ -566,9 +610,13 @@ PatternEvaluator::PatternEvaluator(PatternWeights weights, PatternFeatureSet fea
   }
 
   for (std::size_t square = 0; square < contributions_by_square.size(); ++square) {
+    if (square_contributions_.size() > std::numeric_limits<std::uint32_t>::max() ||
+        contributions_by_square[square].size() > std::numeric_limits<std::uint32_t>::max()) {
+      throw std::invalid_argument("pattern evaluator contributions exceed addressable range");
+    }
     square_ranges_[square] = SquareContributionRange{
-        .offset = square_contributions_.size(),
-        .count = contributions_by_square[square].size(),
+        .offset = static_cast<std::uint32_t>(square_contributions_.size()),
+        .count = static_cast<std::uint32_t>(contributions_by_square[square].size()),
     };
     square_contributions_.insert(square_contributions_.end(),
                                  contributions_by_square[square].begin(),
@@ -579,9 +627,18 @@ PatternEvaluator::PatternEvaluator(PatternWeights weights, PatternFeatureSet fea
   for (const InstanceDescriptor& instance : instances_) {
     maximum_pattern_size = std::max(maximum_pattern_size, instance.pattern_size);
   }
-  color_swapped_indices_.resize(maximum_pattern_size);
-  for (std::uint32_t index = 0; index < maximum_pattern_size; ++index) {
-    color_swapped_indices_[index] = color_swapped_pattern_index(index);
+  if (maximum_pattern_size <=
+      static_cast<std::uint32_t>(std::numeric_limits<std::uint16_t>::max()) + 1U) {
+    compact_color_swapped_indices_.resize(maximum_pattern_size);
+    for (std::uint32_t index = 0; index < maximum_pattern_size; ++index) {
+      compact_color_swapped_indices_[index] =
+          static_cast<std::uint16_t>(color_swapped_pattern_index(index));
+    }
+  } else {
+    color_swapped_indices_.resize(maximum_pattern_size);
+    for (std::uint32_t index = 0; index < maximum_pattern_size; ++index) {
+      color_swapped_indices_[index] = color_swapped_pattern_index(index);
+    }
   }
 }
 
@@ -623,7 +680,7 @@ search::Score PatternEvaluator::evaluate(const board_core::Position& position) c
   const std::uint8_t discs =
       static_cast<std::uint8_t>(std::popcount(board_core::occupied(position)));
   const std::uint8_t phase = phase_by_disc_count_[discs];
-  const std::size_t* phase_offsets =
+  const std::uint32_t* phase_offsets =
       instance_phase_offsets_.data() + static_cast<std::size_t>(phase) * instances_.size();
 
   std::int64_t scaled_score = phase_biases_[phase];
@@ -676,25 +733,55 @@ search::Score
 PatternEvaluator::evaluate_indices(std::uint8_t occupied_count, board_core::Color side_to_move,
                                    const std::uint32_t* black_indices) const noexcept {
   const std::uint8_t phase = phase_by_disc_count_[occupied_count];
-  const std::size_t* phase_offsets =
+  const std::uint32_t* phase_offsets =
       instance_phase_offsets_.data() + static_cast<std::size_t>(phase) * instances_.size();
   const bool black_to_move = side_to_move == board_core::Color::black;
 
   std::int64_t scaled_score = phase_biases_[phase];
   const std::size_t active_instances = active_instance_counts_[phase];
   if (!compact_flat_weights_.empty()) {
-    for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
-      const std::uint32_t black_index = black_indices[instance_id];
-      assert(black_index < instances_[instance_id].pattern_size);
-      const std::uint32_t index = black_to_move ? black_index : color_swapped_indices_[black_index];
-      scaled_score += compact_flat_weights_[phase_offsets[instance_id] + index];
+    if (black_to_move) {
+      for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
+        const std::uint32_t index = black_indices[instance_id];
+        assert(index < instances_[instance_id].pattern_size);
+        scaled_score += compact_flat_weights_[phase_offsets[instance_id] + index];
+      }
+    } else if (!compact_color_swapped_indices_.empty()) {
+      for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
+        const std::uint32_t black_index = black_indices[instance_id];
+        assert(black_index < instances_[instance_id].pattern_size);
+        scaled_score += compact_flat_weights_[phase_offsets[instance_id] +
+                                              compact_color_swapped_indices_[black_index]];
+      }
+    } else {
+      for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
+        const std::uint32_t black_index = black_indices[instance_id];
+        assert(black_index < instances_[instance_id].pattern_size);
+        scaled_score +=
+            compact_flat_weights_[phase_offsets[instance_id] + color_swapped_indices_[black_index]];
+      }
     }
   } else {
-    for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
-      const std::uint32_t black_index = black_indices[instance_id];
-      assert(black_index < instances_[instance_id].pattern_size);
-      const std::uint32_t index = black_to_move ? black_index : color_swapped_indices_[black_index];
-      scaled_score += flat_weights_[phase_offsets[instance_id] + index];
+    if (black_to_move) {
+      for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
+        const std::uint32_t index = black_indices[instance_id];
+        assert(index < instances_[instance_id].pattern_size);
+        scaled_score += flat_weights_[phase_offsets[instance_id] + index];
+      }
+    } else if (!compact_color_swapped_indices_.empty()) {
+      for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
+        const std::uint32_t black_index = black_indices[instance_id];
+        assert(black_index < instances_[instance_id].pattern_size);
+        scaled_score +=
+            flat_weights_[phase_offsets[instance_id] + compact_color_swapped_indices_[black_index]];
+      }
+    } else {
+      for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
+        const std::uint32_t black_index = black_indices[instance_id];
+        assert(black_index < instances_[instance_id].pattern_size);
+        scaled_score +=
+            flat_weights_[phase_offsets[instance_id] + color_swapped_indices_[black_index]];
+      }
     }
   }
   return finish_score(scaled_score);

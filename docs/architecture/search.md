@@ -696,8 +696,11 @@ order should sort by move, score, or their own policy.
 
 A stopped search may have a lower completed depth than requested.
 
-If search is stopped before the first depth completes, `best_move` may be empty
-even when the root position is not terminal.
+If iterative search is stopped before the first depth completes, it publishes a
+deterministic legal emergency `best_move` so game-playing callers can still move.
+The score remains `unavailable`, the PV and `root_moves` remain empty, and
+`completed_depth` remains zero. Direct fixed-depth and endgame-solving APIs may
+still leave `best_move` empty when stopped before publishing a completed root.
 
 If an endgame search is stopped before publishing any completed root or terminal
 score, `SearchResult::score_kind` must be `unavailable`. If a stopped endgame
@@ -837,6 +840,10 @@ struct MoveList {
   std::uint8_t size;
 };
 ```
+
+`board_core::Move` uses one byte for the move kind and one byte for the square,
+keeping each move at two bytes. This is a search working-set contract because
+move lists and PV lines are embedded in every stack frame.
 
 Rules:
 
@@ -1218,16 +1225,19 @@ enum class TTEntryKind : std::uint8_t {
 struct TTEntry {
   board_core::PositionHash key;
   Depth depth;
-  Score score;
-  BoundType bound;
+  std::int16_t score;
   board_core::Move best_move;
-  bool has_best_move;
   std::uint8_t generation;
-  TTEntryKind kind;
-  bool selective;
-  bool occupied;
+  // bound, kind, has_best_move, selective, and occupied share one byte.
 };
 ```
+
+The entry is 16 bytes and a four-way bucket is exactly 64 bytes, with the bucket
+type itself aligned to a 64-byte boundary so every allocated bucket occupies one
+cache line. Scores are stored as signed 16-bit values because all searchable
+score sentinels and valid heuristic scores are strictly inside that range. The
+byte-capacity path may use up to `2^24` buckets, so NBoard's native 256 MiB
+budget is not silently reduced by the bucket-count guard.
 
 Future cache-layout tuning may add a short hash tag, static evaluation, or
 debug verification data. Adding fields must preserve the mode-compatibility

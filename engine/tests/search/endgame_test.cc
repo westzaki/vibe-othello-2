@@ -770,7 +770,7 @@ TEST_CASE("root-triggered WLD respects max node and stop limits",
   REQUIRE(max_nodes_result.completed_depth == Depth{0});
   REQUIRE(max_nodes_result.score == kScoreLoss);
   REQUIRE(max_nodes_result.score_kind == ScoreKind::unavailable);
-  REQUIRE_FALSE(max_nodes_result.best_move.has_value());
+  REQUIRE(max_nodes_result.best_move.has_value());
   REQUIRE(max_nodes_result.nodes == 1);
   REQUIRE(max_nodes_result.stats.nodes == 1);
   REQUIRE(max_nodes_result.stats.endgame_nodes == 1);
@@ -785,7 +785,7 @@ TEST_CASE("root-triggered WLD respects max node and stop limits",
   REQUIRE(stop_result.completed_depth == Depth{0});
   REQUIRE(stop_result.score == kScoreLoss);
   REQUIRE(stop_result.score_kind == ScoreKind::unavailable);
-  REQUIRE_FALSE(stop_result.best_move.has_value());
+  REQUIRE(stop_result.best_move.has_value());
   REQUIRE(stop_result.nodes == 0);
   REQUIRE(stop_result.stats.endgame_nodes == 0);
 }
@@ -1255,7 +1255,7 @@ TEST_CASE("exact endgame stop requested before search publishes no exact result"
   REQUIRE(result.completed_depth == Depth{0});
   REQUIRE(result.score == kScoreLoss);
   REQUIRE(result.score_kind == ScoreKind::unavailable);
-  REQUIRE_FALSE(result.best_move.has_value());
+  REQUIRE(result.best_move.has_value());
   REQUIRE(result.pv.size == 0);
   REQUIRE(result.root_moves.empty());
   REQUIRE(result.nodes == 0);
@@ -1275,7 +1275,7 @@ TEST_CASE("exact endgame max nodes can stop before any root move completes",
   REQUIRE(result.completed_depth == Depth{0});
   REQUIRE(result.score == kScoreLoss);
   REQUIRE(result.score_kind == ScoreKind::unavailable);
-  REQUIRE_FALSE(result.best_move.has_value());
+  REQUIRE(result.best_move.has_value());
   REQUIRE(result.pv.size == 0);
   REQUIRE(result.root_moves.empty());
   REQUIRE(result.nodes == 1);
@@ -1296,7 +1296,7 @@ TEST_CASE("best-only exact endgame max nodes can stop before any root move compl
   REQUIRE(result.completed_depth == Depth{0});
   REQUIRE(result.score == kScoreLoss);
   REQUIRE(result.score_kind == ScoreKind::unavailable);
-  REQUIRE_FALSE(result.best_move.has_value());
+  REQUIRE(result.best_move.has_value());
   REQUIRE(result.pv.size == 0);
   REQUIRE(result.root_moves.empty());
   REQUIRE(result.nodes == 1);
