@@ -71,9 +71,10 @@ deployment behavior.
 Each loaded evaluator owns a WASM-profile search session with an 8 MiB TT byte
 budget. The power-of-two bucket allocator currently uses 5 MiB of that budget.
 Session retention is disabled by default; explicit ABI/JavaScript methods
-enable retention and reset it at a game boundary. The current Worker leaves
-retention disabled pending a same-condition persistent-session ON/OFF
-comparison.
+enable retention and reset it at a game boundary. The Worker enables retention
+for the default evaluator, reuses TT, history, and killer state across
+sequential CPU turns in one game, and resets the session with the board at an
+explicit game reset.
 
 ### Engine Worker
 

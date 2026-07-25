@@ -76,6 +76,8 @@ const parsePosition = (text) => {
 const artifact = core.loadEvaluationArtifact(manifestText, weightsBytes);
 assert.equal(typeof artifact.evaluatePosition(initialPosition), "number");
 assert.equal(artifact.evaluatePosition(initialPosition), 0);
+artifact.setSearchSessionReuse(true);
+artifact.resetSearchSession();
 
 const searchResult = artifact.searchBestMove(initialPosition, { maxDepth: 1 });
 assert.equal(searchResult.hasBestMove, true);

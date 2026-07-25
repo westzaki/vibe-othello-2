@@ -75,10 +75,11 @@ empty squares. Difficulty changes only the per-move time budget: Easy is 100 ms,
 Normal is 500 ms, and Hard is 1500 ms. Iterative deepening returns the last
 completed depth when the time limit interrupts a deeper iteration.
 
-Search-session reuse remains disabled until a same-condition persistent-session
-ON/OFF comparison supports changing the browser policy. There is no hard search
-cancellation, threaded WASM, game review UI, dedicated result/settings route, or
-production-strength claim yet.
+The Worker retains the evaluator-owned search session across sequential CPU
+turns in one game, reusing transposition-table, history, and killer state. A
+game reset clears that state together with the board. There is no hard search
+cancellation, threaded WASM, game review UI, dedicated result/settings route,
+or production-strength claim yet.
 
 ## GitHub Pages deployment
 
