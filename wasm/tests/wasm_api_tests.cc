@@ -645,6 +645,53 @@ TEST_CASE("WASM search preset API returns legal moves for every preset", "[wasm]
   }
 }
 
+TEST_CASE("WASM opponent policy selects reproducible legal ranked moves", "[wasm][opponent]") {
+  const std::string manifest_text = read_text_or_fail(committed_manifest_path());
+  const std::vector<std::uint8_t> weights_bytes = read_bytes_or_fail(committed_weights_path());
+  WasmEvalHandle artifact = load_wasm_eval_artifact(manifest_text, weights_bytes);
+  const Position engine_position = vibe_othello::board_core::initial_position();
+  const vibe_othello_wasm_position position = to_wasm_position(engine_position);
+
+  vibe_othello_wasm_search_result first{};
+  vibe_othello_wasm_search_result second{};
+  std::uint32_t first_rank = 0;
+  std::uint32_t second_rank = 0;
+  std::uint32_t first_candidates = 0;
+  std::uint32_t second_candidates = 0;
+  REQUIRE(vibe_othello_wasm_choose_opponent_move_v1(
+              artifact.get(), &position, 1, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 0, 0,
+              1000, 123, 456, 7, &first, &first_rank,
+              &first_candidates) == VIBE_OTHELLO_WASM_STATUS_OK);
+  REQUIRE(vibe_othello_wasm_choose_opponent_move_v1(
+              artifact.get(), &position, 1, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 0, 0,
+              1000, 123, 456, 7, &second, &second_rank,
+              &second_candidates) == VIBE_OTHELLO_WASM_STATUS_OK);
+  REQUIRE(first.best_move_square == second.best_move_square);
+  REQUIRE(first_rank == second_rank);
+  REQUIRE(first_candidates == 4);
+  REQUIRE(second_candidates == 4);
+  REQUIRE(first_rank >= 2);
+  REQUIRE(is_legal_root_move(engine_position, vibe_othello::board_core::make_move(
+                                                  vibe_othello::board_core::square_from_index(
+                                                      static_cast<int>(first.best_move_square)))));
+}
+
+TEST_CASE("WASM opponent policy rejects invalid selection config", "[wasm][opponent]") {
+  const std::string manifest_text = read_text_or_fail(committed_manifest_path());
+  const std::vector<std::uint8_t> weights_bytes = read_bytes_or_fail(committed_weights_path());
+  WasmEvalHandle artifact = load_wasm_eval_artifact(manifest_text, weights_bytes);
+  const vibe_othello_wasm_position position =
+      to_wasm_position(vibe_othello::board_core::initial_position());
+  vibe_othello_wasm_search_result result{};
+  std::uint32_t rank = 0;
+  std::uint32_t candidates = 0;
+  REQUIRE(vibe_othello_wasm_choose_opponent_move_v1(
+              artifact.get(), &position, 1, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 1001, 1,
+              1000, 0, 0, 0, &result, &rank,
+              &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+  REQUIRE(result.status == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+}
+
 TEST_CASE("legacy WASM search ABI keeps empty SearchOptions behavior", "[wasm][search]") {
   const std::string manifest_text = read_text_or_fail(committed_manifest_path());
   const std::vector<std::uint8_t> weights_bytes = read_bytes_or_fail(committed_weights_path());

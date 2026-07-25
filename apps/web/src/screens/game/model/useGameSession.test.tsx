@@ -42,13 +42,13 @@ describe("useGameSession", () => {
 
     const { result } = renderHook(() =>
       useGameSession(
-        { mode: "cpu", humanColor: "white", difficulty: "normal" },
+        { mode: "cpu", humanColor: "white", difficulty: 5 },
         createClient,
       ),
     );
 
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-    expect(cpuMove).toHaveBeenCalledWith("normal");
+    expect(cpuMove).toHaveBeenCalledWith(5);
     expect(result.current.state.snapshot?.sideToMove).toBe("white");
   });
 

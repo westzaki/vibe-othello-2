@@ -28,6 +28,38 @@ Engines such as NTest that do not implement this command/response contract can
 use the persistent NBoard match tool described below. The artifact arenas only
 compare evaluators inside the current process.
 
+## Opponent Difficulty Arena
+
+`vibe-othello-difficulty-arena` compares two opponent configurations in-process
+with the committed phase-aware evaluator. Each opening is played twice with
+colors swapped. Move choice uses `engine/opponent`, the same policy called by
+WASM. Each side retains one search session across its turns in a game, matching
+the Web Worker, and color-swapped games start fresh sessions. The JSON report
+records W-D-L, score rate, disc difference, rank-one rate, mean selected rank,
+candidate count, nodes, and invalid games.
+
+Use the matrix helper to load the exact profile file used by the Web app and
+measure the nine adjacent boundaries:
+
+```sh
+python3 tools/arena/run_difficulty_matrix.py \
+  --exe build/tools/arena/vibe-othello-difficulty-arena \
+  --profiles data/opponent/difficulty-v1.json \
+  --artifact-manifest data/eval/artifacts/pattern-v2-egaroucid-lv17-full-value-v1/manifest.json \
+  --openings /path/to/independent-openings.txt \
+  --output-dir /path/to/local/difficulty-adjacent \
+  --seed 20260725
+```
+
+Pass `--all-pairs` to measure all 45 pairings or `--pairs 1:2,5:10` for a
+focused run. `--opening-limit` supports quick local smokes. Adjacent runs fail
+when a stronger level scores below 0.50, above the 0.75 no-cliff boundary, or
+produce an invalid game. All-pairs runs enforce ordering and validity but do
+not apply the adjacent band to non-adjacent levels.
+
+Arena outputs and generated opening suites are measurement artifacts and stay
+outside normal git history.
+
 `vibe-othello-engine-cli` defaults to the committed learned artifact. To compare
 a custom artifact, pass its manifest inside the engine command:
 

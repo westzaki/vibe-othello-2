@@ -27,12 +27,12 @@ describe("App routing", () => {
     render(<App />);
 
     await user.click(screen.getByRole("radio", { name: /白・後手/ }));
-    await user.click(screen.getByRole("radio", { name: /つよい/ }));
+    await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
     await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
 
     expect(await screen.findByRole("heading", { name: "対戦画面" })).toBeInTheDocument();
     expect(screen.getByTestId("game-config")).toHaveTextContent(
-      JSON.stringify({ mode: "cpu", humanColor: "white", difficulty: "hard" }),
+      JSON.stringify({ mode: "cpu", humanColor: "white", difficulty: 10 }),
     );
     expect(window.location.hash).toBe("#/game");
 

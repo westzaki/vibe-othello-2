@@ -39,6 +39,20 @@ declare module "@vibe-othello/wasm-core" {
     probcutEnabled: boolean;
   }
 
+  export interface WasmOpponentConfig {
+    limits: WasmSearchLimits;
+    preset: WasmSearchPreset;
+    exactEndgameEmpties: number;
+    bestMoveProbabilityPermille: number;
+    candidateRankLimit: number;
+    candidatePercentPermille: number;
+  }
+
+  export interface WasmOpponentMoveResult extends WasmSearchResult {
+    selectedRank: number;
+    candidateCount: number;
+  }
+
   export class WasmEvaluationArtifact {
     private constructor();
     evaluatePosition(position: WasmPosition): number;
@@ -49,6 +63,12 @@ declare module "@vibe-othello/wasm-core" {
       preset: WasmSearchPreset,
       exactEndgameEmpties?: number,
     ): WasmSearchResult;
+    chooseOpponentMove(
+      position: WasmPosition,
+      config: WasmOpponentConfig,
+      randomSeed: bigint,
+      ply: number,
+    ): WasmOpponentMoveResult;
     setSearchSessionReuse(retain: boolean): void;
     resetSearchSession(): void;
     free(): void;

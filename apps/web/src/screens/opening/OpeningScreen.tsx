@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import type { CpuDifficulty, DiscColor, GameConfig } from "../../domain/game";
+import { DIFFICULTY_PROFILES } from "../../domain/difficultyProfiles";
+import type { CpuLevel, DiscColor, GameConfig } from "../../domain/game";
 import styles from "./OpeningScreen.module.css";
 
 interface OpeningScreenProps {
@@ -9,21 +10,11 @@ interface OpeningScreenProps {
 
 type MatchMode = GameConfig["mode"];
 
-const DIFFICULTIES: Array<{
-  value: CpuDifficulty;
-  label: string;
-  note: string;
-  icon: string;
-}> = [
-  { value: "easy", label: "やさしい", note: "まずは気軽に", icon: "🌱" },
-  { value: "normal", label: "ふつう", note: "おすすめ", icon: "🌼" },
-  { value: "hard", label: "つよい", note: "本気の勝負", icon: "🔥" },
-];
-
 export function OpeningScreen({ onStart }: OpeningScreenProps) {
   const [mode, setMode] = useState<MatchMode>("cpu");
   const [humanColor, setHumanColor] = useState<DiscColor>("black");
-  const [difficulty, setDifficulty] = useState<CpuDifficulty>("normal");
+  const [difficulty, setDifficulty] = useState<CpuLevel>(1);
+  const selectedDifficulty = DIFFICULTY_PROFILES[difficulty - 1];
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,28 +96,36 @@ export function OpeningScreen({ onStart }: OpeningScreenProps) {
                 <span className={styles.step}>3</span>
                 CPUのつよさ
               </legend>
-              <div className={styles.difficultyGrid}>
-                {DIFFICULTIES.map((option) => (
+              <div className={styles.difficultyGrid} role="radiogroup" aria-label="CPUレベル">
+                {DIFFICULTY_PROFILES.map((option) => (
                   <label
-                    key={option.value}
+                    key={option.level}
                     className={`${styles.difficultyChoice} ${
-                      difficulty === option.value ? styles.choiceSelected : ""
+                      difficulty === option.level ? styles.choiceSelected : ""
                     }`}
                   >
                     <input
                       type="radio"
                       name="difficulty"
-                      value={option.value}
-                      checked={difficulty === option.value}
-                      onChange={() => setDifficulty(option.value)}
+                      value={option.level}
+                      aria-label={`レベル${option.level} ${option.label}`}
+                      checked={difficulty === option.level}
+                      onChange={() => setDifficulty(option.level)}
                     />
-                    <span className={styles.difficultyIcon} aria-hidden="true">
-                      {option.icon}
-                    </span>
-                    <strong>{option.label}</strong>
-                    <small>{option.note}</small>
+                    <strong>{option.level}</strong>
                   </label>
                 ))}
+              </div>
+              <div className={styles.difficultyDescription} aria-live="polite">
+                <span className={styles.difficultyIcon} aria-hidden="true">
+                  {selectedDifficulty.icon}
+                </span>
+                <span>
+                  <strong>
+                    Lv{selectedDifficulty.level}・{selectedDifficulty.label}
+                  </strong>
+                  <small>{selectedDifficulty.description}</small>
+                </span>
               </div>
             </fieldset>
           </div>

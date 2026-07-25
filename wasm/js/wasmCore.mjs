@@ -83,6 +83,24 @@ function searchPresetToWire(preset) {
   return value;
 }
 
+function toPermille(value, name, { allowZero = true } = {}) {
+  const minimum = allowZero ? 0 : 1;
+  if (!Number.isInteger(value) || value < minimum || value > 1000) {
+    throw new Error(`${name} must be an integer between ${minimum} and 1000`);
+  }
+  return value;
+}
+
+function toRandomSeedParts(seed) {
+  if (typeof seed !== "bigint" || seed < 0n || seed > 0xffffffffffffffffn) {
+    throw new Error("randomSeed must be an unsigned 64-bit bigint");
+  }
+  return {
+    low: Number(seed & 0xffffffffn),
+    high: Number((seed >> 32n) & 0xffffffffn),
+  };
+}
+
 function normalizeWeightsBytes(weightsBytes) {
   if (weightsBytes instanceof Uint8Array) {
     return weightsBytes;
@@ -176,6 +194,16 @@ export class WasmEvaluationArtifact {
     );
   }
 
+  chooseOpponentMove(position, config, randomSeed, ply) {
+    return this.#core.chooseOpponentMoveWithHandle(
+      this.#requireHandle(),
+      position,
+      config,
+      randomSeed,
+      ply,
+    );
+  }
+
   setSearchSessionReuse(retain) {
     this.#core.setSearchSessionReuseHandle(this.#requireHandle(), retain);
   }
@@ -241,6 +269,10 @@ export class WasmCore {
     this.evaluatePositionFn = requireFunction(module, "_vibe_othello_wasm_evaluate_position");
     this.searchBestMoveFn = requireFunction(module, "_vibe_othello_wasm_search_best_move");
     this.searchBestMoveV2Fn = requireFunction(module, "_vibe_othello_wasm_search_best_move_v2");
+    this.chooseOpponentMoveV1Fn = requireFunction(
+      module,
+      "_vibe_othello_wasm_choose_opponent_move_v1",
+    );
     this.mallocFn = requireFunction(module, "_malloc");
     this.freeFn = requireFunction(module, "_free");
   }
@@ -441,6 +473,90 @@ export class WasmCore {
       if (positionPtr !== 0) {
         this.freeFn(positionPtr);
       }
+    }
+  }
+
+  chooseOpponentMoveWithHandle(handle, position, config, randomSeed, ply) {
+    if (config === null || typeof config !== "object") {
+      throw new Error("opponent config must be an object");
+    }
+    const limits = config.limits ?? {};
+    const maxDepth = toUint32Limit(limits.maxDepth, "maxDepth");
+    const maxNodes = toUint32Limit(limits.maxNodes, "maxNodes");
+    const maxTimeMs = toUint32Limit(limits.maxTimeMs, "maxTimeMs");
+    const searchPreset = searchPresetToWire(config.preset);
+    const exactEmpties = toUint32Limit(config.exactEndgameEmpties, "exactEndgameEmpties");
+    const bestMoveProbabilityPermille = toPermille(
+      config.bestMoveProbabilityPermille,
+      "bestMoveProbabilityPermille",
+    );
+    const candidateRankLimit = toUint32Limit(config.candidateRankLimit, "candidateRankLimit");
+    if (candidateRankLimit > 64) {
+      throw new Error("candidateRankLimit must be at most 64");
+    }
+    const candidatePercentPermille = toPermille(
+      config.candidatePercentPermille,
+      "candidatePercentPermille",
+      { allowZero: false },
+    );
+    const random = toRandomSeedParts(randomSeed);
+    const movePly = toUint32Limit(ply, "ply");
+    if (exactEmpties > 60) {
+      throw new Error("exactEndgameEmpties must be at most 60");
+    }
+    if (maxDepth === 0 && maxNodes === 0 && maxTimeMs === 0) {
+      throw new Error("chooseOpponentMove requires maxDepth, maxNodes, or maxTimeMs");
+    }
+    if (exactEmpties !== 0 && maxNodes === 0 && maxTimeMs === 0) {
+      throw new Error(
+        "chooseOpponentMove requires maxNodes or maxTimeMs when exactEndgameEmpties is set",
+      );
+    }
+
+    let positionPtr = 0;
+    let resultPtr = 0;
+    let selectedRankPtr = 0;
+    let candidateCountPtr = 0;
+    try {
+      positionPtr = this.malloc(this.layout.position.size);
+      resultPtr = this.malloc(this.layout.searchResult.size);
+      selectedRankPtr = this.malloc(4);
+      candidateCountPtr = this.malloc(4);
+      this.writePosition(positionPtr, position);
+      const status = this.chooseOpponentMoveV1Fn(
+        handle,
+        positionPtr,
+        maxDepth,
+        maxNodes,
+        maxTimeMs,
+        searchPreset,
+        exactEmpties,
+        bestMoveProbabilityPermille,
+        candidateRankLimit,
+        candidatePercentPermille,
+        random.low,
+        random.high,
+        movePly,
+        resultPtr,
+        selectedRankPtr,
+        candidateCountPtr,
+      );
+      this.checkResultStatus(
+        status,
+        resultPtr,
+        this.layout.searchResult.status,
+        "chooseOpponentMove",
+      );
+      return {
+        ...this.readSearchResult(resultPtr),
+        selectedRank: this.view().getUint32(selectedRankPtr, true),
+        candidateCount: this.view().getUint32(candidateCountPtr, true),
+      };
+    } finally {
+      if (candidateCountPtr !== 0) this.freeFn(candidateCountPtr);
+      if (selectedRankPtr !== 0) this.freeFn(selectedRankPtr);
+      if (resultPtr !== 0) this.freeFn(resultPtr);
+      if (positionPtr !== 0) this.freeFn(positionPtr);
     }
   }
 

@@ -12,6 +12,7 @@ target_sources(
           src/evaluation/pattern_evaluator.cc
           src/evaluation/pattern_weights.cc
           src/evaluation/phase_aware_evaluator.cc
+          src/opponent/opponent.cc
           src/search/alphabeta.cc
           src/search/endgame_root.cc
           src/search/endgame_search.cc

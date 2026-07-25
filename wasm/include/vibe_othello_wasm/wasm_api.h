@@ -178,6 +178,16 @@ uint32_t vibe_othello_wasm_search_best_move_v2(
     uint32_t exact_endgame_empties,
     vibe_othello_wasm_search_result* out_result) VIBE_OTHELLO_WASM_NOEXCEPT;
 
+// Analyze all legal root moves and select one with the supplied deterministic
+// opponent policy. random_seed_low/high and ply identify the reproducible draw.
+uint32_t vibe_othello_wasm_choose_opponent_move_v1(
+    uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
+    uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,
+    uint32_t exact_endgame_empties, uint32_t best_move_probability_permille,
+    uint32_t candidate_rank_limit, uint32_t candidate_percent_permille, uint32_t random_seed_low,
+    uint32_t random_seed_high, uint32_t ply, vibe_othello_wasm_search_result* out_result,
+    uint32_t* out_selected_rank, uint32_t* out_candidate_count) VIBE_OTHELLO_WASM_NOEXCEPT;
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

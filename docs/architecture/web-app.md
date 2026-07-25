@@ -30,7 +30,7 @@ The current app supports:
 * separate hash-routed opening and game screens
 * local two-player and human-versus-CPU modes
 * human Black/White selection with automatic CPU turns and automatic passes
-* Easy, Normal, and Hard CPU time budgets
+* ten CPU levels backed by the shared opponent profile set
 * live absolute-color disc counts and terminal winner display
 * runtime loading of the committed default evaluation artifact
 * GitHub Pages builds containing generated WASM and copied evaluation assets
@@ -44,8 +44,9 @@ declarations. There is no separate TypeScript wrapper implementation.
 ### Engine
 
 `engine/` owns board rules, relative position semantics, evaluation, search,
-exact endgame behavior, result semantics, and reusable search sessions. It has
-no React, Vite, Worker, Emscripten, or deployment dependency.
+opponent candidate selection, exact endgame behavior, result semantics, and
+reusable search sessions. It has no React, Vite, Worker, Emscripten, or
+deployment dependency.
 
 ### WASM adapter
 
@@ -58,6 +59,7 @@ no React, Vite, Worker, Emscripten, or deployment dependency.
 * opaque evaluation-artifact handles
 * in-memory manifest-plus-weights loading
 * phase-aware evaluation and bounded best-move search
+* bounded opponent move selection using app-supplied engine configuration
 * easy/normal/hard algorithm presets
 * evaluator-owned WASM-profile `SearchSession` state
 * opt-in Emscripten module generation and Node smokes
@@ -79,9 +81,9 @@ explicit game reset.
 ### Engine Worker
 
 `apps/web/src/workers/engine.worker.ts` owns the live `WasmCore`, current
-position, loaded default evaluator, CPU search policy, and serialized request
-queue. It dynamically imports the generated Emscripten module using Vite's
-`BASE_URL` and fetches evaluation assets from the same base.
+position, loaded default evaluator, per-game random seed, selected CPU profile,
+and serialized request queue. It dynamically imports the generated Emscripten
+module using Vite's `BASE_URL` and fetches evaluation assets from the same base.
 
 The Worker is the only app layer that calls `WasmCore`. It converts C/WASM
 results into serializable domain snapshots and validates a searched move
@@ -127,12 +129,12 @@ side to move, legal square indices, `hasLegalMove`, `isTerminal`, absolute disc
 counts, and a terminal-only winner. React reorders square indices only for visual
 rank-8-to-rank-1 display; engine square identity remains `a1 = 0`.
 
-Search results exposed to the app currently include best move/pass, score,
-completed depth, nodes, elapsed milliseconds, stopped, and exact. The score is
-still the engine's side-to-move-relative search score. The current UI does not
-show the search summary or claim calibrated win probability. The result contract
-also includes `probcutEnabled`, which reports effective production-profile
-selection rather than whether a cut occurred.
+Search results exposed to the app currently include chosen move/pass, selected
+rank, candidate count, score, completed depth, nodes, elapsed milliseconds,
+stopped, and exact. The score is still the engine's side-to-move-relative search
+score. The current UI does not show the search summary or claim calibrated win
+probability. The result contract also includes `probcutEnabled`, which reports
+effective production-profile selection rather than whether a cut occurred.
 
 ## Evaluation Artifact Flow
 
@@ -161,19 +163,32 @@ evaluation.
 
 ## Browser Search Policy
 
-The Worker requests the `normal` preset at every difficulty with:
+`data/opponent/difficulty-v1.json` defines exactly ten ordered play profiles.
+The Web app validates and imports this file at build time, while the native
+difficulty Arena reads the same file. The Worker passes the selected profile's
+engine configuration to WASM; it does not maintain a second switch statement
+for levels.
+
+All playable levels currently request the `normal` preset with:
 
 ```text
-max depth: 64
+max depth: 5
 max nodes: 0
-exact-score root solve: 14 empties
-internal exact-score handoff: 8 empties
+max time: 150 ms safety bound
+exact-score root solve: disabled
 ```
 
-The difficulty selector changes only `max_time`: Easy uses 100 ms, Normal uses
-500 ms, and Hard uses 1500 ms. The high depth value is a ceiling; cooperative
-time stopping and iterative deepening determine the completed depth returned to
-the app.
+The engine analyzes every legal root move and sorts the completed candidates by
+score. Levels change the configured probability of selecting rank one from 100
+through 1000 permille. When rank one is not selected, the engine draws from the
+remaining ranks with descending triangular weights. The probability gaps shrink
+toward level 10 because a single non-best move has more leverage between strong
+players. A fresh game seed plus ply makes choices varied across games and
+reproducible within native measurements.
+
+The separate `analysis_profiles.coach` entry has a wider 500,000-node/1500 ms
+hard search. It is reserved for a future coach and is not available as a play
+level, keeping full analysis headroom out of ordinary CPU games.
 
 `normal` and `hard` enable PVS, aspiration, IID, midgame/endgame TT, TT/history/
 killer ordering, depth-gated internal mobility ordering, and parity ordering.
@@ -187,7 +202,7 @@ roots at or below 14 empties clear it before direct exact solving and report
 caller-supplied limits rather than algorithm flags. `easy`, the legacy search
 API, and identity mismatch keep Multi-ProbCut disabled.
 
-Limits are independent from presets. The ABI requires a node or time limit when
+Limits remain independent from presets. The ABI requires a node or time limit when
 exact root search is enabled because exact root solving ignores `max_depth`.
 Time stopping is cooperative and may overshoot slightly.
 
@@ -219,6 +234,8 @@ typechecks and builds the app, checks the Pages artifact contents, and deploys
 The implemented boundaries are checked at several levels:
 
 * native C ABI tests compare adapter behavior with engine board/search behavior
+* engine opponent tests cover deterministic legal selection and invalid policy
+* the paired native difficulty Arena measures adjacent or all 45 level pairs
 * Emscripten Node smokes load the generated module and exercise raw ABI calls
 * `WasmCore` Node smokes cover board operations, artifact loading, evaluation,
   and bounded search
@@ -232,10 +249,10 @@ smoke are not yet implemented.
 ## Current Limitations
 
 The browser app has no dedicated result/settings route, continuous evaluation
-view, score explanation, game review, opening book, hard cancellation, threaded
-WASM, or browser pthread support. A direct or reloaded game route has no
-persistent position and returns to the opening screen. The UI and presets make
-no Elo or production-strength claim.
+view, score explanation, coach UI, game review, opening book, hard cancellation,
+threaded WASM, or browser pthread support. A direct or reloaded game route has
+no persistent position and returns to the opening screen. The UI and profiles
+make no Elo or production-strength claim.
 
 Threaded WASM would require a separate design for shared state and hosting
 headers. Review labels, blunder thresholds, and human explanations belong in

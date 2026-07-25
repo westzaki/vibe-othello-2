@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "profile_set_id": "family-growth-v1",
+  "play_profiles": [
+    {
+      "level": 1,
+      "label": "はじめて",
+      "description": "ルールを覚えながら遊ぼう",
+      "icon": "🌱",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 100,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 2,
+      "label": "いっぽずつ",
+      "description": "少しずつよい手を覚える相手",
+      "icon": "🌿",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 250,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 3,
+      "label": "やさしい",
+      "description": "チャンスを見つけて勝ちをねらおう",
+      "icon": "🍀",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 400,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 4,
+      "label": "なれてきた",
+      "description": "少し先を読んでくる相手",
+      "icon": "🌼",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 530,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 5,
+      "label": "ふつう",
+      "description": "よい手を半分以上選ぶ相手",
+      "icon": "🌻",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 650,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 6,
+      "label": "がんばる",
+      "description": "よい手を安定して選ぶ相手",
+      "icon": "🌟",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 760,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 7,
+      "label": "つよい",
+      "description": "ほとんど上位の手を選ぶ相手",
+      "icon": "⭐",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 830,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 8,
+      "label": "かなりつよい",
+      "description": "かなりの確率で最善手を選ぶ相手",
+      "icon": "✨",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 900,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 9,
+      "label": "エキスパート",
+      "description": "ほとんど最善手を選ぶ強敵",
+      "icon": "💫",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 965,
+        "candidate_rank_limit": 0,
+        "candidate_percent_permille": 1000
+      }
+    },
+    {
+      "level": 10,
+      "label": "チャレンジ",
+      "description": "いつかコーチと倒す目標",
+      "icon": "🔥",
+      "engine": {
+        "preset": "normal",
+        "max_depth": 5,
+        "max_nodes": 0,
+        "max_time_ms": 150,
+        "exact_endgame_empties": 0,
+        "best_move_probability_permille": 1000,
+        "candidate_rank_limit": 1,
+        "candidate_percent_permille": 1000
+      }
+    }
+  ],
+  "analysis_profiles": {
+    "coach": {
+      "preset": "hard",
+      "max_depth": 64,
+      "max_nodes": 500000,
+      "max_time_ms": 1500,
+      "exact_endgame_empties": 14,
+      "best_move_probability_permille": 1000,
+      "candidate_rank_limit": 1,
+      "candidate_percent_permille": 1000
+    }
+  }
+}

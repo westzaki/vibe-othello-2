@@ -107,8 +107,8 @@ benchmark suite, not generic top-level tools.
 
 ## Data Layout
 
-`data/` owns repository policy and manifests for pattern-learning inputs and
-evaluation artifacts.
+`data/` owns repository policy and manifests for pattern-learning inputs,
+evaluation artifacts, and shared opponent profiles.
 
 ```text
 data/
@@ -121,7 +121,10 @@ data/
 │  ├─ default-artifact.json
 │  ├─ artifacts/
 │  └─ README.md
-└─ labels/
+├─ labels/
+│  └─ README.md
+└─ opponent/
+   ├─ difficulty-v1.json
    └─ README.md
 ```
 

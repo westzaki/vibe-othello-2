@@ -155,7 +155,8 @@
 }
 
 .difficultyGrid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .cpuOptions {
@@ -300,19 +301,41 @@
 
 .difficultyChoice {
   display: grid;
-  min-height: 108px;
+  min-height: 48px;
   place-items: center;
   align-content: center;
   border: 2px solid #eadfce;
-  border-radius: 18px;
+  border-radius: 14px;
   background: #fff;
-  padding: 11px 8px;
+  padding: 7px 3px;
   text-align: center;
 }
 
 .difficultyIcon {
-  margin-bottom: 2px;
-  font-size: 1.45rem;
+  font-size: 1.65rem;
+}
+
+.difficultyDescription {
+  display: flex;
+  min-height: 72px;
+  gap: 13px;
+  align-items: center;
+  margin-top: 12px;
+  border-radius: 18px;
+  background: var(--color-mint-soft);
+  padding: 12px 16px;
+}
+
+.difficultyDescription strong,
+.difficultyDescription small {
+  display: block;
+}
+
+.difficultyDescription small {
+  margin-top: 2px;
+  color: var(--color-cocoa-soft);
+  font-size: 0.8rem;
+  font-weight: 650;
 }
 
 .startButton {
@@ -411,14 +434,11 @@
   }
 
   .difficultyGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 7px;
   }
 
   .difficultyChoice {
-    min-height: 98px;
-  }
-
-  .difficultyChoice small {
-    font-size: 0.65rem;
+    min-height: 46px;
   }
 }

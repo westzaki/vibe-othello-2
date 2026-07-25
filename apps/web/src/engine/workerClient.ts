@@ -6,7 +6,7 @@ import type {
   EngineResponse,
   EngineSuccessResponse,
 } from "../workers/protocol";
-import type { CpuDifficulty } from "../domain/game";
+import type { CpuLevel } from "../domain/game";
 
 type PendingRequest = {
   resolve: (response: EngineSuccessResponse) => void;
@@ -49,7 +49,7 @@ export class EngineWorkerClient {
     return this.requestSnapshot({ command: "applyPass" });
   }
 
-  async cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
+  async cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult> {
     const response = await this.request({ command: "cpuMove", difficulty });
     if (response.cpuMove === undefined) {
       throw new Error("Engine worker returned a CPU move response without a summary.");
@@ -110,7 +110,7 @@ export interface GameEngineClient {
   reset(): Promise<BoardSnapshot>;
   applyMove(squareIndex: number): Promise<BoardSnapshot>;
   applyPass(): Promise<BoardSnapshot>;
-  cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult>;
+  cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult>;
   dispose(): void;
 }
 
