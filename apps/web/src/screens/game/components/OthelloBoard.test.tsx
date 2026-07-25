@@ -152,7 +152,7 @@ describe("OthelloBoard move feedback", () => {
     expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledWith([0]);
   });
 
-  it("does not replay move sounds when reduced motion changes", () => {
+  it("does not restart or replay move feedback when reduced motion is enabled", () => {
     const before = snapshot(initialCells(), [19]);
     const afterCells = initialCells();
     afterCells[19] = "black";
@@ -177,6 +177,13 @@ describe("OthelloBoard move feedback", () => {
         onPlay={vi.fn()}
       />,
     );
+    const animation = container.querySelector(
+      '[data-disc-animation="color-change"]',
+    );
+    expect(animation).toHaveAttribute(
+      "data-color-change-delay",
+      String(COLOR_CHANGE_START_DELAY_MS),
+    );
     expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledOnce();
 
     rerender(
@@ -191,7 +198,59 @@ describe("OthelloBoard move feedback", () => {
 
     expect(
       container.querySelector('[data-disc-animation="color-change"]'),
-    ).toHaveAttribute("data-color-change-delay", "0");
+    ).toBe(animation);
+    expect(animation).toHaveAttribute(
+      "data-color-change-delay",
+      String(COLOR_CHANGE_START_DELAY_MS),
+    );
+    expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledOnce();
+  });
+
+  it("does not restart reduced feedback when reduced motion is disabled", () => {
+    const before = snapshot(initialCells(), [19]);
+    const afterCells = initialCells();
+    afterCells[19] = "black";
+    afterCells[27] = "black";
+    const after = snapshot(afterCells);
+    const { container, rerender } = render(
+      <OthelloBoard
+        snapshot={before}
+        interactive
+        soundEnabled
+        reducedMotion
+        onPlay={vi.fn()}
+      />,
+    );
+
+    rerender(
+      <OthelloBoard
+        snapshot={after}
+        interactive={false}
+        soundEnabled
+        reducedMotion
+        onPlay={vi.fn()}
+      />,
+    );
+    const animation = container.querySelector(
+      '[data-disc-animation="color-change"]',
+    );
+    expect(animation).toHaveAttribute("data-color-change-delay", "0");
+    expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledWith([0]);
+
+    rerender(
+      <OthelloBoard
+        snapshot={after}
+        interactive={false}
+        soundEnabled
+        reducedMotion={false}
+        onPlay={vi.fn()}
+      />,
+    );
+
+    expect(
+      container.querySelector('[data-disc-animation="color-change"]'),
+    ).toBe(animation);
+    expect(animation).toHaveAttribute("data-color-change-delay", "0");
     expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledOnce();
   });
 

@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { playMoveFeedbackSounds } from "../../../audio/gameAudio";
 import type { BoardSnapshot } from "../../../workers/protocol";
@@ -29,14 +23,7 @@ export function useBoardMoveFeedback(
   const playedFeedbackRef = useRef<ActiveMoveFeedback | null>(null);
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
-  const activeFeedback = active?.snapshot === snapshot ? active.feedback : null;
-  const feedback = useMemo(
-    () =>
-      activeFeedback !== null && reducedMotion
-        ? collapseBoardMoveFeedbackDelays(activeFeedback)
-        : activeFeedback,
-    [activeFeedback, reducedMotion],
-  );
+  const feedback = active?.snapshot === snapshot ? active.feedback : null;
 
   useLayoutEffect(() => {
     if (snapshot === null) {
@@ -50,8 +37,14 @@ export function useBoardMoveFeedback(
       snapshot,
     );
     previousSnapshot.current = snapshot;
+    const visualFeedback =
+      nextFeedback !== null && reducedMotionRef.current
+        ? collapseBoardMoveFeedbackDelays(nextFeedback)
+        : nextFeedback;
     setActive(
-      nextFeedback === null ? null : { snapshot, feedback: nextFeedback },
+      visualFeedback === null
+        ? null
+        : { snapshot, feedback: visualFeedback },
     );
   }, [snapshot]);
 
@@ -64,11 +57,8 @@ export function useBoardMoveFeedback(
       return;
     }
 
-    const soundFeedback = reducedMotionRef.current
-      ? collapseBoardMoveFeedbackDelays(active.feedback)
-      : active.feedback;
     playMoveFeedbackSounds(
-      soundFeedback.colorChanges.map((disc) => disc.delayMs),
+      active.feedback.colorChanges.map((disc) => disc.delayMs),
     );
   }, [active, soundEnabled]);
 

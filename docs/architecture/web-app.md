@@ -136,9 +136,12 @@ for 900 ms before revealing and animating the selected move.
 
 An app-level motion-preference provider observes
 `(prefers-reduced-motion: reduce)`. Both board presentation and turn
-orchestration consume that single value. Reduced motion collapses color-change
-and sound staggering to zero and skips the corresponding feedback wait, while
-leaving the deliberate CPU reveal delay and pass notice timing unchanged.
+orchestration consume that single value. The board captures the current
+preference when it creates a move-feedback object, so preference changes affect
+the next move without replacing the active feedback DOM. Reduced motion
+collapses color-change and sound staggering to zero and skips the corresponding
+feedback wait, while leaving the deliberate CPU reveal delay and pass notice
+timing unchanged.
 Turn orchestration reads the latest preference without making it part of the
 Worker lifecycle, so changing the media query during a game cannot recreate the
 client or reset the current position.
