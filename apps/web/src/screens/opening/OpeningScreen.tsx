@@ -20,7 +20,7 @@ export function OpeningScreen({
   onStart,
   onOpenSettings,
 }: OpeningScreenProps) {
-  const { mode, humanColor, difficulty } = setupDraft;
+  const { mode, humanColor, difficulty, coachEnabled } = setupDraft;
   const selectedDifficulty = DIFFICULTY_PROFILES[difficulty - 1];
 
   function updateSetupDraft(changes: Partial<GameSetupDraft>) {
@@ -150,6 +150,26 @@ export function OpeningScreen({
                 </span>
               </div>
             </fieldset>
+
+            <label className={styles.coachToggle}>
+              <span className={styles.coachToggleIcon} aria-hidden="true">
+                🧑‍🏫
+              </span>
+              <span className={styles.coachToggleCopy}>
+                <strong>コーチモード</strong>
+                <small>対戦中に最善手と、その理由を聞けます</small>
+              </span>
+              <input
+                type="checkbox"
+                checked={coachEnabled}
+                onChange={(event) =>
+                  updateSetupDraft({ coachEnabled: event.target.checked })
+                }
+              />
+              <span className={styles.coachSwitch} aria-hidden="true">
+                <i />
+              </span>
+            </label>
           </div>
         ) : null}
 

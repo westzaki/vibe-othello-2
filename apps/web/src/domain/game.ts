@@ -11,18 +11,21 @@ export type GameConfig =
       mode: "cpu";
       humanColor: DiscColor;
       difficulty: CpuLevel;
+      coachEnabled: boolean;
     };
 
 export interface GameSetupDraft {
   mode: GameConfig["mode"];
   humanColor: DiscColor;
   difficulty: CpuLevel;
+  coachEnabled: boolean;
 }
 
 export const DEFAULT_GAME_SETUP_DRAFT: GameSetupDraft = {
   mode: "cpu",
   humanColor: "black",
   difficulty: 1,
+  coachEnabled: true,
 };
 
 export function gameConfigFromSetupDraft(draft: GameSetupDraft): GameConfig {
@@ -32,6 +35,7 @@ export function gameConfigFromSetupDraft(draft: GameSetupDraft): GameConfig {
         mode: draft.mode,
         humanColor: draft.humanColor,
         difficulty: draft.difficulty,
+        coachEnabled: draft.coachEnabled,
       };
 }
 

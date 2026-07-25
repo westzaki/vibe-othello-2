@@ -54,6 +54,13 @@ if(VIBE_OTHELLO_BUILD_WASM_MODULE)
     _vibe_othello_wasm_offsetof_search_result_elapsed_ms
     _vibe_othello_wasm_offsetof_search_result_stopped
     _vibe_othello_wasm_offsetof_search_result_exact
+    _vibe_othello_wasm_sizeof_root_move
+    _vibe_othello_wasm_offsetof_root_move_score
+    _vibe_othello_wasm_offsetof_root_move_completed_depth
+    _vibe_othello_wasm_offsetof_root_move_square
+    _vibe_othello_wasm_offsetof_root_move_exact
+    _vibe_othello_wasm_offsetof_root_move_bound
+    _vibe_othello_wasm_offsetof_root_move_score_kind
     _vibe_othello_wasm_initial_position
     _vibe_othello_wasm_query_position
     _vibe_othello_wasm_apply_move
@@ -66,6 +73,7 @@ if(VIBE_OTHELLO_BUILD_WASM_MODULE)
     _vibe_othello_wasm_search_best_move
     _vibe_othello_wasm_search_best_move_v2
     _vibe_othello_wasm_choose_opponent_move_v1
+    _vibe_othello_wasm_analyze_root_moves_v1
     _malloc
     _free)
   list(TRANSFORM VIBE_OTHELLO_WASM_MODULE_EXPORTED_FUNCTIONS_LIST PREPEND "'")

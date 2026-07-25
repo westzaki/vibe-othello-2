@@ -15,6 +15,7 @@ vi.mock("../../../audio/gameAudio", () => audioMocks);
 
 function snapshot(cells: BoardCell[], legalMoves: number[] = []): BoardSnapshot {
   return {
+    positionKey: `black:${legalMoves.join(",")}`,
     cells,
     sideToMove: "black",
     legalMoves,

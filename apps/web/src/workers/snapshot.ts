@@ -19,6 +19,7 @@ export function boardSnapshotFromQuery(
   );
 
   return {
+    positionKey: positionKeyFromPosition(position),
     cells,
     sideToMove: position.sideToMove,
     legalMoves: indexesFromBitboard(query.legalMoves),
@@ -27,6 +28,12 @@ export function boardSnapshotFromQuery(
     discCounts,
     result: query.isTerminal ? resultFromCounts(discCounts.black, discCounts.white) : null,
   };
+}
+
+export function positionKeyFromPosition(position: WasmPosition): string {
+  const player = position.player.toString(16).padStart(16, "0");
+  const opponent = position.opponent.toString(16).padStart(16, "0");
+  return `${position.sideToMove}:${player}:${opponent}`;
 }
 
 export function indexesFromBitboard(bitboard: bigint): number[] {

@@ -596,6 +596,143 @@
   aspect-ratio: 1;
 }
 
+.coachPanel {
+  margin: 4px 0 17px;
+  border: 2px solid #f0d58b;
+  border-radius: 18px;
+  background: #fffaf0;
+  padding: 13px;
+}
+
+.coachHeading {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+
+.coachHeading > span {
+  font-size: 1.55rem;
+}
+
+.coachHeading small,
+.coachHeading h3 {
+  display: block;
+  margin: 0;
+}
+
+.coachHeading small {
+  color: #a97816;
+  font-size: 0.54rem;
+  font-weight: 950;
+  letter-spacing: 0.14em;
+}
+
+.coachHeading h3 {
+  font-size: 0.9rem;
+}
+
+.coachButton {
+  width: 100%;
+  margin-top: 11px;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #ffd767, #f5b936);
+  box-shadow: 0 4px 0 #c98b20;
+  color: #5c431c;
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 950;
+  padding: 10px 9px;
+}
+
+.coachButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.coachButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.coachResult > p {
+  margin: 10px 1px 0;
+  color: #77602c;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.55;
+}
+
+.coachResult .coachError {
+  color: #a33e3e;
+}
+
+.coachResult .coachSearchNote {
+  color: var(--color-cocoa-soft);
+  text-align: center;
+}
+
+.coachCandidates {
+  display: grid;
+  gap: 9px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coachCandidates li {
+  border: 2px solid transparent;
+  border-radius: 13px;
+  padding: 9px;
+}
+
+.coachCandidatePrimary {
+  border-color: #e7b73f !important;
+  background: #fff3c8;
+}
+
+.coachCandidateSecondary {
+  border-color: #87b9eb !important;
+  background: #edf6ff;
+}
+
+.coachCandidateTitle {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.coachCandidateTitle > span {
+  display: grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-cocoa);
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 950;
+}
+
+.coachCandidateTitle strong {
+  font-size: 0.72rem;
+}
+
+.coachCandidates li > small {
+  display: block;
+  margin: 5px 0 0 28px;
+  color: #4775a1;
+  font-size: 0.59rem;
+  font-weight: 800;
+}
+
+.coachCandidates li > p {
+  margin: 6px 0 0;
+  color: #665536;
+  font-size: 0.63rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 .tip {
   display: flex;
   gap: 8px;

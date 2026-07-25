@@ -1,6 +1,10 @@
 import rawProfileSet from "../../../../data/opponent/difficulty-v1.json";
 
-import type { WasmOpponentConfig, WasmSearchPreset } from "@vibe-othello/wasm-core";
+import type {
+  WasmAnalysisConfig,
+  WasmOpponentConfig,
+  WasmSearchPreset,
+} from "@vibe-othello/wasm-core";
 
 export type CpuLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
@@ -16,12 +20,14 @@ interface JsonObject {
   [key: string]: unknown;
 }
 
-export const DIFFICULTY_PROFILE_SET_ID = requiredString(
-  objectValue(rawProfileSet, "difficulty profile set"),
-  "profile_set_id",
-);
+const profileSetRoot = objectValue(rawProfileSet, "difficulty profile set");
 
+export const DIFFICULTY_PROFILE_SET_ID = requiredString(profileSetRoot, "profile_set_id");
 export const DIFFICULTY_PROFILES: readonly DifficultyProfile[] = parseProfiles(rawProfileSet);
+export const COACH_PROFILE: WasmAnalysisConfig = parseAnalysisConfig(
+  objectValue(profileSetRoot.analysis_profiles, "analysis profiles").coach,
+  "coach",
+);
 
 export function difficultyProfile(level: CpuLevel): DifficultyProfile {
   const profile = DIFFICULTY_PROFILES.find((candidate) => candidate.level === level);
@@ -63,18 +69,8 @@ function parseProfile(value: unknown): DifficultyProfile {
 
 function parseEngineConfig(value: unknown, description: string): WasmOpponentConfig {
   const config = objectValue(value, `${description} engine config`);
-  const preset = requiredString(config, "preset");
-  if (!isSearchPreset(preset)) {
-    throw new Error(`${description} has an invalid search preset.`);
-  }
   return {
-    limits: {
-      maxDepth: requiredInteger(config, "max_depth", 1, 127),
-      maxNodes: requiredInteger(config, "max_nodes", 0, 0xffffffff),
-      maxTimeMs: requiredInteger(config, "max_time_ms", 0, 60_000),
-    },
-    preset,
-    exactEndgameEmpties: requiredInteger(config, "exact_endgame_empties", 0, 60),
+    ...parseSearchConfig(config, description),
     bestMoveProbabilityPermille: requiredInteger(
       config,
       "best_move_probability_permille",
@@ -88,6 +84,26 @@ function parseEngineConfig(value: unknown, description: string): WasmOpponentCon
       1,
       1000,
     ),
+  };
+}
+
+function parseAnalysisConfig(value: unknown, description: string): WasmAnalysisConfig {
+  return parseSearchConfig(objectValue(value, `${description} analysis config`), description);
+}
+
+function parseSearchConfig(config: JsonObject, description: string): WasmAnalysisConfig {
+  const preset = requiredString(config, "preset");
+  if (!isSearchPreset(preset)) {
+    throw new Error(`${description} has an invalid search preset.`);
+  }
+  return {
+    limits: {
+      maxDepth: requiredInteger(config, "max_depth", 1, 127),
+      maxNodes: requiredInteger(config, "max_nodes", 0, 0xffffffff),
+      maxTimeMs: requiredInteger(config, "max_time_ms", 0, 60_000),
+    },
+    preset,
+    exactEndgameEmpties: requiredInteger(config, "exact_endgame_empties", 0, 60),
   };
 }
 

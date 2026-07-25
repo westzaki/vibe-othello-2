@@ -7,6 +7,7 @@ import { GameEventOverlay } from "./GameEventOverlay";
 
 function terminalSnapshot(): BoardSnapshot {
   return {
+    positionKey: "white:terminal",
     cells: Array.from({ length: 64 }, () => null),
     sideToMove: "white",
     legalMoves: [],
@@ -48,7 +49,7 @@ describe("GameEventOverlay", () => {
       <>
         <button type="button">背後の操作</button>
         <GameEventOverlay
-          config={{ mode: "cpu", humanColor: "white", difficulty: 5 }}
+          config={{ mode: "cpu", humanColor: "white", difficulty: 5, coachEnabled: true }}
           state={{ phase: "ready", snapshot: terminalSnapshot(), error: null }}
           resultActions={{ onRestart: vi.fn(), onExit: vi.fn() }}
         />

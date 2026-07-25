@@ -7,15 +7,18 @@ import type {
   WasmPosition,
 } from "@vibe-othello/wasm-core";
 
-import { difficultyProfile } from "../domain/difficultyProfiles";
+import { COACH_PROFILE, difficultyProfile } from "../domain/difficultyProfiles";
 import type {
   BoardSnapshot,
+  CoachAnalysisResult,
+  CpuSearchSummary,
   CpuLevel,
   CpuMoveResult,
   EngineRequest,
   EngineResponse,
-  SearchSummary,
 } from "./protocol";
+import { coachAnalysisFromPosition } from "./analysis/coachAnalysis";
+import { analyzePosition } from "./analysis/positionAnalysis";
 import { boardSnapshotFromQuery, indexesFromBitboard } from "./snapshot";
 
 type WorkerGlobal = {
@@ -32,11 +35,10 @@ type GeneratedModuleImport =
       default?: EmscriptenModuleFactory;
     };
 
-type DispatchResult = BoardSnapshot | CpuMoveResult;
+type DispatchResult = BoardSnapshot | CpuMoveResult | CoachAnalysisResult;
 type JsonObject = Record<string, unknown>;
 
 const workerGlobal = self as unknown as WorkerGlobal;
-
 let core: WasmCore | null = null;
 let currentPosition: WasmPosition | null = null;
 let defaultEvaluationArtifact: WasmEvaluationArtifact | null = null;
@@ -52,13 +54,14 @@ workerGlobal.addEventListener("message", (event) => {
 async function handleRequest(request: EngineRequest): Promise<void> {
   try {
     const result = await dispatchRequest(request);
-    const snapshot = "cpuMove" in result ? result.snapshot : result;
+    const snapshot = "snapshot" in result ? result.snapshot : result;
     workerGlobal.postMessage({
       id: request.id,
       command: request.command,
       ok: true,
       snapshot,
       ...("cpuMove" in result ? { cpuMove: result.cpuMove } : {}),
+      ...("coachAnalysis" in result ? { coachAnalysis: result.coachAnalysis } : {}),
     });
   } catch (error) {
     workerGlobal.postMessage({
@@ -84,6 +87,8 @@ async function dispatchRequest(request: EngineRequest): Promise<DispatchResult> 
       return applyPass();
     case "cpuMove":
       return cpuMove(request.difficulty);
+    case "analyzeCoach":
+      return analyzeCoach();
   }
 }
 
@@ -204,6 +209,18 @@ async function cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult> {
       squareIndex,
       search,
     },
+  };
+}
+
+async function analyzeCoach(): Promise<CoachAnalysisResult> {
+  const engine = await getCore();
+  const position = ensureCurrentPosition(engine);
+  const artifact = await getDefaultEvaluationArtifact(engine);
+  const analysis = analyzePosition(engine, artifact, position, COACH_PROFILE, 2);
+
+  return {
+    snapshot: snapshotFromPosition(engine, position),
+    coachAnalysis: coachAnalysisFromPosition(analysis),
   };
 }
 
@@ -378,9 +395,11 @@ function snapshotFromPosition(engine: WasmCore, position: WasmPosition): BoardSn
   return boardSnapshotFromQuery(position, engine.queryPosition(position));
 }
 
-function searchSummaryFromResult(result: WasmOpponentMoveResult): SearchSummary {
+function searchSummaryFromResult(result: WasmOpponentMoveResult): CpuSearchSummary {
   return {
     score: result.score,
+    scoreKind: result.scoreKind,
+    bound: result.bound,
     completedDepth: result.completedDepth,
     nodes: result.nodes,
     elapsedMs: result.elapsedMs,

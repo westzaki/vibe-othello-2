@@ -33,6 +33,7 @@ The current app supports:
 * local two-player and human-versus-CPU modes
 * human Black/White selection with automatic CPU turns and automatic passes
 * ten CPU levels backed by the shared opponent profile set
+* optional on-demand coach analysis during the human turn in CPU games
 * live absolute-color disc counts and terminal winner display
 * sequential disc placement/color-change presentation with synthesized Web Audio effects
 * synchronized reduced-motion behavior across presentation, audio, and turn timing
@@ -64,6 +65,7 @@ deployment dependency.
 * in-memory manifest-plus-weights loading
 * phase-aware evaluation and bounded best-move search
 * bounded opponent move selection using app-supplied engine configuration
+* bounded score-ranked root candidate analysis
 * easy/normal/hard algorithm presets
 * evaluator-owned WASM-profile `SearchSession` state
 * opt-in Emscripten module generation and Node smokes
@@ -82,6 +84,12 @@ for the default evaluator, reuses TT, history, and killer state across
 sequential CPU turns in one game, and resets the session with the board at an
 explicit game reset.
 
+Root analysis creates a fresh WASM-profile session for every request. It never
+reads or mutates the evaluator-owned session retained for CPU turns, so asking
+the coach cannot clear the game's TT or exchange history/killer ordering state
+with later CPU searches. Repeating an analysis also starts from the same empty
+search state.
+
 ### Engine Worker
 
 `apps/web/src/workers/engine.worker.ts` owns the live `WasmCore`, current
@@ -93,6 +101,13 @@ The Worker is the only app layer that calls `WasmCore`. It converts C/WASM
 results into serializable domain snapshots and validates a searched move
 against the pre-move legal mask before applying it.
 
+`analysis/positionAnalysis.ts` converts a complete-root WASM result into the
+shared app-level `PositionAnalysis` contract. That contract preserves the
+position key, side-to-move perspective, score kind, bound, depth, exact flag,
+candidate count, and factual one-ply move properties. Coach policy is a
+separate adapter over that result; future review or display-evaluation policy
+must not be added to the recursive search or board core.
+
 ### Worker client and protocol
 
 `protocol.ts` defines the app boundary. Current commands are:
@@ -102,9 +117,11 @@ against the pre-move legal mask before applying it.
 * `applyMove`
 * `applyPass`
 * `cpuMove`, carrying the selected difficulty
+* `analyzeCoach`
 
 Each request has an id; each response echoes the id and command. Success
-responses carry a `BoardSnapshot` and optionally a CPU move/search summary.
+responses carry a `BoardSnapshot` and optionally a CPU move/search summary or
+coach analysis.
 Failure responses carry a user-readable message. `EngineWorkerClient` owns the
 Worker and the pending request map and rejects outstanding requests when the
 Worker fails or is disposed.
@@ -113,10 +130,16 @@ Worker fails or is disposed.
 
 The React app uses a hash router for the opening and game screens. A small game
 flow provider owns only the configuration that crosses the route boundary. The
-game screen's `useGameSession` hook owns Worker lifecycle, busy/error state, and
-the automatic pass/CPU turn loop. Screen components render serializable
-`BoardSnapshot` and summary objects only. They do not import the Emscripten
-module, inspect pointers, interpret C structs, or calculate engine rule state.
+game screen's `useGameSession` hook owns Worker lifecycle, game and coach
+busy/error state, and the automatic pass/CPU turn loop. Screen components
+render serializable `BoardSnapshot` and summary objects only. They do not
+import the Emscripten module, inspect pointers, interpret C structs, or
+calculate engine rule state.
+
+The opening screen stores `coachEnabled` only in CPU-game configuration. The
+coach option and controls are absent from local two-player games. Disabling the
+option prevents both the controls and coach requests rather than hiding only
+the rendered result.
 
 The sound setting is app-level UI state persisted under a browser-local storage
 key. It defaults to enabled and fails open in memory when storage is unavailable.
@@ -159,17 +182,29 @@ opponent bitboard
 side_to_move
 ```
 
-The Worker converts that representation into a 64-cell absolute-color array,
-side to move, legal square indices, `hasLegalMove`, `isTerminal`, absolute disc
-counts, and a terminal-only winner. React reorders square indices only for visual
-rank-8-to-rank-1 display; engine square identity remains `a1 = 0`.
+The Worker converts that representation into a stable position key, 64-cell
+absolute-color array, side to move, legal square indices, `hasLegalMove`,
+`isTerminal`, absolute disc counts, and a terminal-only winner. React reorders
+square indices only for visual rank-8-to-rank-1 display; engine square identity
+remains `a1 = 0`.
 
 Search results exposed to the app currently include chosen move/pass, selected
-rank, candidate count, score, completed depth, nodes, elapsed milliseconds,
-stopped, and exact. The score is still the engine's side-to-move-relative search
-score. The current UI does not show the search summary or claim calibrated win
-probability. The result contract also includes `probcutEnabled`, which reports
-effective production-profile selection rather than whether a cut occurred.
+rank, candidate count, score, score kind, bound, completed depth, nodes, elapsed
+milliseconds, stopped, and exact. The score is still the engine's
+side-to-move-relative search score. The current UI does not show the search
+summary or claim calibrated win probability. The result contract also includes
+`probcutEnabled`, which reports effective production-profile selection rather
+than whether a cut occurred.
+
+Coach responses adapt the common position analysis into at most two ranked
+moves. The strongest move is always present. A second move is comparable only
+when score kind, exact bound, and completed depth match and its score gap is at
+most two. The common analysis derives factual one-ply properties by calling
+WASM board operations on position copies: flipped count, opponent mobility,
+corner capture or concession, and forced pass. React owns the Japanese
+explanation strings and does not display a heuristic score as a calibrated
+probability. The hook compares the returned position key, not only the side to
+move, before accepting a result.
 
 ## Evaluation Artifact Flow
 
@@ -223,8 +258,13 @@ difficulty noise. A fresh game seed plus ply makes other choices varied across
 games and reproducible within native measurements.
 
 The separate `analysis_profiles.coach` entry has a wider 500,000-node/1500 ms
-hard search. It is reserved for a future coach and is not available as a play
-level, keeping full analysis headroom out of ordinary CPU games.
+hard search. It powers an explicit coach-button request and is not available as
+a play level, keeping full analysis headroom out of ordinary CPU turns. Coach
+controls appear only when coach mode was enabled for a human-versus-CPU game.
+The strongest move is always shown; rank two is shown only when both root
+reports have matching score kinds, exact bounds, and completed depth and their
+engine-score gap is at most two. The score-gap rule compares candidates from
+one search and is not presented as win probability.
 
 `normal` and `hard` enable PVS, aspiration, IID, midgame/endgame TT, TT/history/
 killer ordering, depth-gated internal mobility ordering, and parity ordering.
@@ -287,15 +327,22 @@ smoke are not yet implemented.
 ## Current Limitations
 
 The browser app has no dedicated result/settings route, continuous evaluation
-view, score explanation, coach UI, game review, opening book, hard cancellation,
-threaded WASM, or browser pthread support. A direct or reloaded game route has
-no persistent position and returns to the opening screen. The UI and profiles
-make no Elo or production-strength claim.
+view, persisted board history, evaluator-feature attribution, game review,
+opening book, hard cancellation, threaded WASM, or browser pthread support. A
+direct or reloaded game route has no persistent position and returns to the
+opening screen. The UI and profiles make no Elo or production-strength claim.
 
 Threaded WASM would require a separate design for shared state and hosting
 headers. Review labels, blunder thresholds, and human explanations belong in
 an app-level adapter over board history and search results, not in board core,
 recursive search, or evaluator hot paths.
+
+The common `PositionAnalysis` contract is intended as that adapter boundary,
+but the current Worker records only the live position. A future review screen
+must add authoritative per-ply history and request the played move even when it
+is outside the coach's top two. A future continuous advantage view must use a
+separate low-latency profile and normalize side-to-move scores to a fixed color;
+raw search scores must not be labeled as win probability without calibration.
 
 ## Change Checklist
 

@@ -43,6 +43,17 @@ trained_phase_mask_for(const std::optional<std::vector<std::uint8_t>>& trained_p
   return mask;
 }
 
+constexpr vibe_othello::search::SearchSessionConfig wasm_search_session_config() noexcept {
+  return vibe_othello::search::SearchSessionConfig{
+      .profile = vibe_othello::search::SearchPlatformProfile::wasm,
+      .transposition_table =
+          vibe_othello::search::TranspositionTableConfig{
+              .capacity = 8 * 1024 * 1024,
+              .unit = vibe_othello::search::TranspositionTableCapacityUnit::bytes,
+          },
+  };
+}
+
 struct WasmEvaluationArtifact {
   explicit WasmEvaluationArtifact(vibe_othello::evaluation::LoadedPatternArtifactBytes artifact)
       : artifact_id(std::move(artifact.artifact_id)),
@@ -54,14 +65,7 @@ struct WasmEvaluationArtifact {
         trained_phases(std::move(artifact.trained_phases)),
         evaluator(std::move(artifact.weights), std::move(artifact.feature_set), trained_phases,
                   artifact.fallback_additive_through_phase),
-        search_session(vibe_othello::search::SearchSessionConfig{
-            .profile = vibe_othello::search::SearchPlatformProfile::wasm,
-            .transposition_table =
-                vibe_othello::search::TranspositionTableConfig{
-                    .capacity = 8 * 1024 * 1024,
-                    .unit = vibe_othello::search::TranspositionTableCapacityUnit::bytes,
-                },
-        }) {}
+        search_session(wasm_search_session_config()) {}
 
   std::string artifact_id;
   std::string pattern_set_id;
@@ -257,6 +261,43 @@ uint32_t completed_depth_to_wasm(vibe_othello::search::Depth depth) noexcept {
   return static_cast<uint32_t>(depth);
 }
 
+uint8_t bound_to_wasm(vibe_othello::search::BoundType bound) noexcept {
+  switch (bound) {
+  case vibe_othello::search::BoundType::exact:
+    return VIBE_OTHELLO_WASM_BOUND_EXACT;
+  case vibe_othello::search::BoundType::lower:
+    return VIBE_OTHELLO_WASM_BOUND_LOWER;
+  case vibe_othello::search::BoundType::upper:
+    return VIBE_OTHELLO_WASM_BOUND_UPPER;
+  }
+  return VIBE_OTHELLO_WASM_BOUND_EXACT;
+}
+
+uint8_t score_kind_to_wasm(vibe_othello::search::ScoreKind score_kind) noexcept {
+  switch (score_kind) {
+  case vibe_othello::search::ScoreKind::unavailable:
+    return VIBE_OTHELLO_WASM_SCORE_UNAVAILABLE;
+  case vibe_othello::search::ScoreKind::heuristic:
+    return VIBE_OTHELLO_WASM_SCORE_HEURISTIC;
+  case vibe_othello::search::ScoreKind::exact_disc_diff:
+    return VIBE_OTHELLO_WASM_SCORE_EXACT_DISC_DIFF;
+  case vibe_othello::search::ScoreKind::win_loss_draw:
+    return VIBE_OTHELLO_WASM_SCORE_WIN_LOSS_DRAW;
+  }
+  return VIBE_OTHELLO_WASM_SCORE_UNAVAILABLE;
+}
+
+bool stronger_root_move(const vibe_othello::search::RootMoveInfo& left,
+                        const vibe_othello::search::RootMoveInfo& right) noexcept {
+  if (left.score != right.score) {
+    return left.score > right.score;
+  }
+  if (left.move.kind != right.move.kind) {
+    return left.move.kind == MoveKind::normal;
+  }
+  return left.move.kind == MoveKind::normal && left.move.square.index < right.move.square.index;
+}
+
 bool fill_best_move(Move move, vibe_othello_wasm_search_result* out_result) noexcept {
   out_result->has_best_move = 1;
   if (move.kind == MoveKind::pass) {
@@ -284,8 +325,10 @@ uint32_t fill_search_result(const vibe_othello::search::SearchResult& result, bo
   out_result->elapsed_ms = elapsed_ms_to_wasm(result.elapsed);
   out_result->stopped = result.stopped ? uint8_t{1} : uint8_t{0};
   out_result->exact = result.exact ? uint8_t{1} : uint8_t{0};
-  out_result->reserved0 =
-      probcut_enabled ? VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED : 0;
+  out_result->reserved0 = static_cast<uint8_t>(
+      (probcut_enabled ? VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED : 0) |
+      (score_kind_to_wasm(result.score_kind) << VIBE_OTHELLO_WASM_SEARCH_RESULT_SCORE_KIND_SHIFT) |
+      (bound_to_wasm(result.bound) << VIBE_OTHELLO_WASM_SEARCH_RESULT_BOUND_SHIFT));
 
   if (result.best_move.has_value() && !fill_best_move(*result.best_move, out_result)) {
     *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED);
@@ -482,6 +525,34 @@ uint32_t vibe_othello_wasm_offsetof_search_result_stopped(void) noexcept {
 
 uint32_t vibe_othello_wasm_offsetof_search_result_exact(void) noexcept {
   return offsetof(vibe_othello_wasm_search_result, exact);
+}
+
+uint32_t vibe_othello_wasm_sizeof_root_move(void) noexcept {
+  return sizeof(vibe_othello_wasm_root_move);
+}
+
+uint32_t vibe_othello_wasm_offsetof_root_move_score(void) noexcept {
+  return offsetof(vibe_othello_wasm_root_move, score);
+}
+
+uint32_t vibe_othello_wasm_offsetof_root_move_completed_depth(void) noexcept {
+  return offsetof(vibe_othello_wasm_root_move, completed_depth);
+}
+
+uint32_t vibe_othello_wasm_offsetof_root_move_square(void) noexcept {
+  return offsetof(vibe_othello_wasm_root_move, square);
+}
+
+uint32_t vibe_othello_wasm_offsetof_root_move_exact(void) noexcept {
+  return offsetof(vibe_othello_wasm_root_move, exact);
+}
+
+uint32_t vibe_othello_wasm_offsetof_root_move_bound(void) noexcept {
+  return offsetof(vibe_othello_wasm_root_move, bound);
+}
+
+uint32_t vibe_othello_wasm_offsetof_root_move_score_kind(void) noexcept {
+  return offsetof(vibe_othello_wasm_root_move, score_kind);
 }
 
 uint32_t vibe_othello_wasm_initial_position(vibe_othello_wasm_position* out_position) noexcept {
@@ -811,6 +882,114 @@ uint32_t vibe_othello_wasm_choose_opponent_move_v1(
     return VIBE_OTHELLO_WASM_STATUS_OK;
   } catch (...) {
     *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED);
+    return VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED;
+  }
+}
+
+uint32_t vibe_othello_wasm_analyze_root_moves_v1(
+    uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
+    uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,
+    uint32_t exact_endgame_empties, vibe_othello_wasm_search_result* out_result,
+    vibe_othello_wasm_root_move* out_candidates, uint32_t candidate_capacity,
+    uint32_t* out_candidate_count) noexcept {
+  if (out_result == nullptr || out_candidate_count == nullptr ||
+      (candidate_capacity != 0 && out_candidates == nullptr)) {
+    return VIBE_OTHELLO_WASM_STATUS_NULL_POINTER;
+  }
+  *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_OK);
+  *out_candidate_count = 0;
+  if (position == nullptr) {
+    *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_NULL_POINTER);
+    return VIBE_OTHELLO_WASM_STATUS_NULL_POINTER;
+  }
+  if (!vibe_othello::wasm_adapter::internal::is_valid_search_preset(search_preset) ||
+      exact_endgame_empties > 60 || candidate_capacity == 0 ||
+      candidate_capacity > vibe_othello::board_core::kSquareCount || max_depth == 0 ||
+      max_depth > static_cast<uint32_t>(std::numeric_limits<vibe_othello::search::Depth>::max()) ||
+      (exact_endgame_empties != 0 && max_nodes == 0 && max_time_ms == 0)) {
+    *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+    return VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT;
+  }
+
+  try {
+    WasmEvaluationArtifact* artifact = find_artifact(eval_handle);
+    if (artifact == nullptr) {
+      *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_EVALUATOR_NOT_LOADED);
+      return VIBE_OTHELLO_WASM_STATUS_EVALUATOR_NOT_LOADED;
+    }
+
+    Position engine_position{};
+    const uint32_t position_status = to_engine_position(*position, &engine_position);
+    if (position_status != VIBE_OTHELLO_WASM_STATUS_OK) {
+      *out_result = empty_search_result(position_status);
+      return position_status;
+    }
+    if (!vibe_othello::board_core::has_legal_move(engine_position)) {
+      *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+      return VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT;
+    }
+
+    const vibe_othello::opponent::Config config{
+        .search =
+            vibe_othello::opponent::SearchConfig{
+                .limits =
+                    vibe_othello::search::SearchLimits{
+                        .max_depth = static_cast<vibe_othello::search::Depth>(max_depth),
+                        .max_nodes = max_nodes,
+                        .max_time = std::chrono::milliseconds{max_time_ms},
+                    },
+                .preset = opponent_preset(search_preset),
+                .exact_endgame_empties = static_cast<std::uint8_t>(exact_endgame_empties),
+            },
+        .selection =
+            vibe_othello::opponent::SelectionConfig{
+                .best_move_probability_permille = 1000,
+                .candidate_rank_limit = 1,
+                .candidate_percent_permille = 1000,
+            },
+    };
+
+    vibe_othello::search::SearchSession analysis_session{wasm_search_session_config()};
+    vibe_othello::opponent::MoveResult result =
+        vibe_othello::opponent::choose_move(analysis_session, engine_position, artifact->evaluator,
+                                            config, 0, runtime_identity(*artifact));
+    if (result.status != vibe_othello::opponent::MoveStatus::ok || !result.complete_candidate_set ||
+        !result.move.has_value()) {
+      *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED);
+      return VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED;
+    }
+
+    std::vector<vibe_othello::search::RootMoveInfo> candidates = result.search.root_moves;
+    std::sort(candidates.begin(), candidates.end(), stronger_root_move);
+    const std::size_t written_count = std::min<std::size_t>(candidate_capacity, candidates.size());
+    for (std::size_t index = 0; index < written_count; ++index) {
+      const vibe_othello::search::RootMoveInfo& candidate = candidates[index];
+      if (candidate.move.kind != MoveKind::normal ||
+          !vibe_othello::board_core::is_valid_square_index(candidate.move.square.index)) {
+        *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED);
+        *out_candidate_count = 0;
+        return VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED;
+      }
+      out_candidates[index] = vibe_othello_wasm_root_move{
+          .score = candidate.score,
+          .completed_depth = completed_depth_to_wasm(candidate.depth),
+          .square = candidate.move.square.index,
+          .exact = candidate.exact ? uint8_t{1} : uint8_t{0},
+          .bound = bound_to_wasm(candidate.bound),
+          .score_kind = score_kind_to_wasm(candidate.score_kind),
+      };
+    }
+
+    const uint32_t result_status =
+        fill_search_result(result.search, result.probcut_enabled, out_result);
+    if (result_status != VIBE_OTHELLO_WASM_STATUS_OK) {
+      return result_status;
+    }
+    *out_candidate_count = static_cast<uint32_t>(written_count);
+    return VIBE_OTHELLO_WASM_STATUS_OK;
+  } catch (...) {
+    *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED);
+    *out_candidate_count = 0;
     return VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED;
   }
 }

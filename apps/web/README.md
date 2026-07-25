@@ -24,6 +24,10 @@ reports a terminal position. When the operating system requests reduced motion,
 subsequent moves remove the color-change stagger and its gameplay wait together.
 Changing that preference does not restart the active game or replay the current
 move's animation or sounds.
+CPU setup also has a coach-mode switch. When enabled, the human can explicitly
+ask the stronger analysis profile for the best move, a genuinely close second
+candidate when one is comparable, and short factual reasons. Coach controls are
+not shown in local two-player games.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is
@@ -89,6 +93,10 @@ level-specific choice rate. This avoids conspicuous artificial corner mistakes
 as well as adjacent search-depth and latency cliffs. A lower-ranked corner never
 overrides the analysis, and level 10 remains best-move-only. The separate coach
 analysis profile is not exposed as a play level.
+Its result is adapted from a reusable position-analysis contract
+that preserves a stable position key, side-to-move perspective, score kind,
+bound, and completed depth. The UI never presents the raw score as calibrated
+win probability.
 
 The Worker retains the evaluator-owned search session across sequential CPU
 turns in one game, reusing transposition-table, history, and killer state. A

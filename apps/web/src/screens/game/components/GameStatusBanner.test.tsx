@@ -6,6 +6,7 @@ import { GameStatusBanner } from "./GameStatusBanner";
 
 function snapshot(overrides: Partial<BoardSnapshot> = {}): BoardSnapshot {
   return {
+    positionKey: "black:test",
     cells: Array.from({ length: 64 }, () => null),
     sideToMove: "black",
     legalMoves: [19],

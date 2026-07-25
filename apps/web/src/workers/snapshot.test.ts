@@ -18,6 +18,7 @@ describe("boardSnapshotFromQuery", () => {
     );
 
     expect(snapshot.cells[3]).toBe("black");
+    expect(snapshot.positionKey).toBe("black:0000000000000088:0000000000000010");
     expect(snapshot.cells[4]).toBe("white");
     expect(snapshot.discCounts).toEqual({ black: 2, white: 1 });
     expect(snapshot.legalMoves).toEqual([10, 24]);

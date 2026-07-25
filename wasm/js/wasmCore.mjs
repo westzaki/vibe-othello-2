@@ -16,6 +16,21 @@ const STATUS_NAMES = new Map([
 const SIDE_BLACK = 0;
 const SIDE_WHITE = 1;
 const VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED = 1;
+const SEARCH_RESULT_SCORE_KIND_SHIFT = 1;
+const SEARCH_RESULT_SCORE_KIND_MASK = 6;
+const SEARCH_RESULT_BOUND_SHIFT = 3;
+const SEARCH_RESULT_BOUND_MASK = 24;
+const BOUNDS = new Map([
+  [0, "exact"],
+  [1, "lower"],
+  [2, "upper"],
+]);
+const SCORE_KINDS = new Map([
+  [0, "unavailable"],
+  [1, "heuristic"],
+  [2, "exactDiscDiff"],
+  [3, "winLossDraw"],
+]);
 
 const SEARCH_PRESETS = new Map([
   ["easy", 0],
@@ -79,6 +94,22 @@ function searchPresetToWire(preset) {
   const value = SEARCH_PRESETS.get(preset);
   if (value === undefined) {
     throw new Error(`invalid search preset: ${preset}`);
+  }
+  return value;
+}
+
+function boundFromWire(bound) {
+  const value = BOUNDS.get(bound);
+  if (value === undefined) {
+    throw new Error(`WASM returned invalid search bound: ${bound}`);
+  }
+  return value;
+}
+
+function scoreKindFromWire(scoreKind) {
+  const value = SCORE_KINDS.get(scoreKind);
+  if (value === undefined) {
+    throw new Error(`WASM returned invalid score kind: ${scoreKind}`);
   }
   return value;
 }
@@ -164,6 +195,21 @@ function makeLayout(module) {
       stopped: requireFunction(module, "_vibe_othello_wasm_offsetof_search_result_stopped")(),
       exact: requireFunction(module, "_vibe_othello_wasm_offsetof_search_result_exact")(),
     },
+    rootMove: {
+      size: requireFunction(module, "_vibe_othello_wasm_sizeof_root_move")(),
+      score: requireFunction(module, "_vibe_othello_wasm_offsetof_root_move_score")(),
+      completedDepth: requireFunction(
+        module,
+        "_vibe_othello_wasm_offsetof_root_move_completed_depth",
+      )(),
+      square: requireFunction(module, "_vibe_othello_wasm_offsetof_root_move_square")(),
+      exact: requireFunction(module, "_vibe_othello_wasm_offsetof_root_move_exact")(),
+      bound: requireFunction(module, "_vibe_othello_wasm_offsetof_root_move_bound")(),
+      scoreKind: requireFunction(
+        module,
+        "_vibe_othello_wasm_offsetof_root_move_score_kind",
+      )(),
+    },
   };
 }
 
@@ -201,6 +247,15 @@ export class WasmEvaluationArtifact {
       config,
       randomSeed,
       ply,
+    );
+  }
+
+  analyzeRootMoves(position, config, maxCandidates = 2) {
+    return this.#core.analyzeRootMovesWithHandle(
+      this.#requireHandle(),
+      position,
+      config,
+      maxCandidates,
     );
   }
 
@@ -272,6 +327,10 @@ export class WasmCore {
     this.chooseOpponentMoveV1Fn = requireFunction(
       module,
       "_vibe_othello_wasm_choose_opponent_move_v1",
+    );
+    this.analyzeRootMovesV1Fn = requireFunction(
+      module,
+      "_vibe_othello_wasm_analyze_root_moves_v1",
     );
     this.mallocFn = requireFunction(module, "_malloc");
     this.freeFn = requireFunction(module, "_free");
@@ -560,6 +619,76 @@ export class WasmCore {
     }
   }
 
+  analyzeRootMovesWithHandle(handle, position, config, maxCandidates = 2) {
+    if (config === null || typeof config !== "object") {
+      throw new Error("analysis config must be an object");
+    }
+    if (!Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 64) {
+      throw new Error("maxCandidates must be an integer between 1 and 64");
+    }
+
+    const limits = config.limits ?? {};
+    const maxDepth = toUint32Limit(limits.maxDepth, "maxDepth");
+    const maxNodes = toUint32Limit(limits.maxNodes, "maxNodes");
+    const maxTimeMs = toUint32Limit(limits.maxTimeMs, "maxTimeMs");
+    const searchPreset = searchPresetToWire(config.preset);
+    const exactEmpties = toUint32Limit(config.exactEndgameEmpties, "exactEndgameEmpties");
+    if (maxDepth === 0) {
+      throw new Error("analyzeRootMoves requires maxDepth of at least 1");
+    }
+    if (exactEmpties > 60) {
+      throw new Error("exactEndgameEmpties must be at most 60");
+    }
+    if (exactEmpties !== 0 && maxNodes === 0 && maxTimeMs === 0) {
+      throw new Error(
+        "analyzeRootMoves requires maxNodes or maxTimeMs when exactEndgameEmpties is set",
+      );
+    }
+
+    let positionPtr = 0;
+    let resultPtr = 0;
+    let candidatesPtr = 0;
+    let candidateCountPtr = 0;
+    try {
+      positionPtr = this.malloc(this.layout.position.size);
+      resultPtr = this.malloc(this.layout.searchResult.size);
+      candidatesPtr = this.malloc(this.layout.rootMove.size * maxCandidates);
+      candidateCountPtr = this.malloc(4);
+      this.writePosition(positionPtr, position);
+      const status = this.analyzeRootMovesV1Fn(
+        handle,
+        positionPtr,
+        maxDepth,
+        maxNodes,
+        maxTimeMs,
+        searchPreset,
+        exactEmpties,
+        resultPtr,
+        candidatesPtr,
+        maxCandidates,
+        candidateCountPtr,
+      );
+      this.checkResultStatus(status, resultPtr, this.layout.searchResult.status, "analyzeRootMoves");
+
+      const candidateCount = this.view().getUint32(candidateCountPtr, true);
+      if (candidateCount > maxCandidates) {
+        throw new Error("analyzeRootMoves returned too many candidates");
+      }
+      const candidates = Array.from({ length: candidateCount }, (_, index) =>
+        this.readRootMove(candidatesPtr + index * this.layout.rootMove.size),
+      );
+      return {
+        ...this.readSearchResult(resultPtr),
+        candidates,
+      };
+    } finally {
+      if (candidateCountPtr !== 0) this.freeFn(candidateCountPtr);
+      if (candidatesPtr !== 0) this.freeFn(candidatesPtr);
+      if (resultPtr !== 0) this.freeFn(resultPtr);
+      if (positionPtr !== 0) this.freeFn(positionPtr);
+    }
+  }
+
   freeEvaluationArtifactHandle(handle) {
     this.freeEvalArtifactFn(handle);
   }
@@ -640,22 +769,36 @@ export class WasmCore {
   readSearchResult(ptr) {
     const view = this.view();
     const hasBestMove = toBoolean(view.getUint8(ptr + this.layout.searchResult.hasBestMove));
+    const flags = view.getUint8(ptr + this.layout.searchResult.flags);
     return {
       hasBestMove,
       bestMoveSquare: hasBestMove
         ? view.getUint8(ptr + this.layout.searchResult.bestMoveSquare)
         : null,
       isPass: toBoolean(view.getUint8(ptr + this.layout.searchResult.isPass)),
-      probcutEnabled:
-        (view.getUint8(ptr + this.layout.searchResult.flags) &
-          VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED) !==
-        0,
+      probcutEnabled: (flags & VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED) !== 0,
+      scoreKind: scoreKindFromWire(
+        (flags & SEARCH_RESULT_SCORE_KIND_MASK) >> SEARCH_RESULT_SCORE_KIND_SHIFT,
+      ),
+      bound: boundFromWire((flags & SEARCH_RESULT_BOUND_MASK) >> SEARCH_RESULT_BOUND_SHIFT),
       score: view.getInt32(ptr + this.layout.searchResult.score, true),
       completedDepth: view.getUint32(ptr + this.layout.searchResult.completedDepth, true),
       nodes: view.getBigUint64(ptr + this.layout.searchResult.nodes, true),
       elapsedMs: view.getUint32(ptr + this.layout.searchResult.elapsedMs, true),
       stopped: toBoolean(view.getUint8(ptr + this.layout.searchResult.stopped)),
       exact: toBoolean(view.getUint8(ptr + this.layout.searchResult.exact)),
+    };
+  }
+
+  readRootMove(ptr) {
+    const view = this.view();
+    return {
+      score: view.getInt32(ptr + this.layout.rootMove.score, true),
+      completedDepth: view.getUint32(ptr + this.layout.rootMove.completedDepth, true),
+      square: view.getUint8(ptr + this.layout.rootMove.square),
+      exact: toBoolean(view.getUint8(ptr + this.layout.rootMove.exact)),
+      bound: boundFromWire(view.getUint8(ptr + this.layout.rootMove.bound)),
+      scoreKind: scoreKindFromWire(view.getUint8(ptr + this.layout.rootMove.scoreKind)),
     };
   }
 

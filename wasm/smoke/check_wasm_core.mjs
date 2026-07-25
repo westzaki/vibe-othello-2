@@ -95,6 +95,8 @@ assert.equal(typeof searchResult.elapsedMs, "number");
 assert.equal(typeof searchResult.stopped, "boolean");
 assert.equal(typeof searchResult.exact, "boolean");
 assert.equal(searchResult.probcutEnabled, false);
+assert.equal(searchResult.scoreKind, "heuristic");
+assert.equal(searchResult.bound, "exact");
 
 const normalSearchResult = artifact.searchBestMoveWithPreset(
   initialPosition,
@@ -128,6 +130,24 @@ assert.equal(opponentMove.hasBestMove, true);
 assert.equal(hasLegalMoveBit(initialQuery.legalMoves, opponentMove.bestMoveSquare), true);
 assert.ok(opponentMove.selectedRank >= 2);
 assert.equal(opponentMove.candidateCount, 4);
+const rootAnalysis = artifact.analyzeRootMoves(
+  initialPosition,
+  {
+    limits: { maxDepth: 2 },
+    preset: "normal",
+    exactEndgameEmpties: 0,
+  },
+  2,
+);
+assert.equal(rootAnalysis.hasBestMove, true);
+assert.equal(rootAnalysis.candidates.length, 2);
+assert.equal(rootAnalysis.candidates[0].square, rootAnalysis.bestMoveSquare);
+assert.ok(rootAnalysis.candidates[0].score >= rootAnalysis.candidates[1].score);
+assert.equal(rootAnalysis.candidates[0].completedDepth, 2);
+assert.equal(rootAnalysis.candidates[0].bound, "exact");
+assert.equal(rootAnalysis.candidates[0].scoreKind, "heuristic");
+assert.equal(hasLegalMoveBit(initialQuery.legalMoves, rootAnalysis.candidates[0].square), true);
+assert.equal(hasLegalMoveBit(initialQuery.legalMoves, rootAnalysis.candidates[1].square), true);
 assert.throws(
   () =>
     artifact.chooseOpponentMove(

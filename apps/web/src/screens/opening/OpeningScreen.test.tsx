@@ -48,6 +48,23 @@ describe("OpeningScreen", () => {
       mode: "cpu",
       humanColor: "white",
       difficulty: 10,
+      coachEnabled: true,
+    });
+  });
+
+  it("lets the player turn coach mode off for a CPU game", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    renderOpening({ onStart });
+
+    await user.click(screen.getByRole("checkbox", { name: /コーチモード/ }));
+    await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
+
+    expect(onStart).toHaveBeenCalledWith({
+      mode: "cpu",
+      humanColor: "black",
+      difficulty: 1,
+      coachEnabled: false,
     });
   });
 
@@ -67,6 +84,7 @@ describe("OpeningScreen", () => {
     await user.click(screen.getByRole("radio", { name: /ふたりで/ }));
 
     expect(screen.queryByRole("radio", { name: /黒・先手/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /コーチモード/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
     expect(onStart).toHaveBeenCalledWith({ mode: "twoPlayers" });
   });

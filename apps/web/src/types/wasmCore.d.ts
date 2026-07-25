@@ -29,6 +29,12 @@ declare module "@vibe-othello/wasm-core" {
   }
 
   export type WasmSearchPreset = "easy" | "normal" | "hard";
+  export type WasmSearchBound = "exact" | "lower" | "upper";
+  export type WasmSearchScoreKind =
+    | "unavailable"
+    | "heuristic"
+    | "exactDiscDiff"
+    | "winLossDraw";
 
   export interface WasmSearchResult {
     hasBestMove: boolean;
@@ -41,6 +47,8 @@ declare module "@vibe-othello/wasm-core" {
     stopped: boolean;
     exact: boolean;
     probcutEnabled: boolean;
+    scoreKind: WasmSearchScoreKind;
+    bound: WasmSearchBound;
   }
 
   export interface WasmOpponentConfig {
@@ -50,6 +58,25 @@ declare module "@vibe-othello/wasm-core" {
     bestMoveProbabilityPermille: number;
     candidateRankLimit: number;
     candidatePercentPermille: number;
+  }
+
+  export interface WasmAnalysisConfig {
+    limits: WasmOpponentSearchLimits;
+    preset: WasmSearchPreset;
+    exactEndgameEmpties: number;
+  }
+
+  export interface WasmRootMove {
+    score: number;
+    completedDepth: number;
+    square: number;
+    exact: boolean;
+    bound: WasmSearchBound;
+    scoreKind: WasmSearchScoreKind;
+  }
+
+  export interface WasmRootAnalysisResult extends WasmSearchResult {
+    candidates: WasmRootMove[];
   }
 
   export interface WasmOpponentMoveResult extends WasmSearchResult {
@@ -73,6 +100,11 @@ declare module "@vibe-othello/wasm-core" {
       randomSeed: bigint,
       ply: number,
     ): WasmOpponentMoveResult;
+    analyzeRootMoves(
+      position: WasmPosition,
+      config: WasmAnalysisConfig,
+      maxCandidates?: number,
+    ): WasmRootAnalysisResult;
     setSearchSessionReuse(retain: boolean): void;
     resetSearchSession(): void;
     free(): void;
