@@ -23,7 +23,7 @@ export function useGameSession(
   const operationInFlightRef = useRef(false);
   const matchMode = config.mode;
   const humanColor = config.mode === "cpu" ? config.humanColor : null;
-  const cpuDifficulty = config.mode === "cpu" ? config.difficulty : "normal";
+  const cpuDifficulty = config.mode === "cpu" ? config.difficulty : 5;
 
   const isCurrentLifecycle = useCallback(
     (lifecycleId: number) => lifecycleId === lifecycleIdRef.current,

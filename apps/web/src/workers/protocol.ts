@@ -1,6 +1,6 @@
-import type { CpuDifficulty, DiscColor, DiscCounts, GameResult } from "../domain/game";
+import type { CpuLevel, DiscColor, DiscCounts, GameResult } from "../domain/game";
 
-export type { CpuDifficulty, DiscColor, DiscCounts, GameResult } from "../domain/game";
+export type { CpuLevel, DiscColor, DiscCounts, GameResult } from "../domain/game";
 
 export type BoardCell = DiscColor | null;
 
@@ -21,6 +21,8 @@ export interface SearchSummary {
   elapsedMs: number;
   stopped: boolean;
   exact: boolean;
+  selectedRank: number;
+  candidateCount: number;
 }
 
 export interface CpuMoveSummary {
@@ -51,7 +53,7 @@ export type EngineRequestPayload =
     }
   | {
       command: "cpuMove";
-      difficulty: CpuDifficulty;
+      difficulty: CpuLevel;
     };
 
 export type EngineCommand = EngineRequestPayload["command"];

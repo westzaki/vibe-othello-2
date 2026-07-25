@@ -19,6 +19,7 @@ The current adapter exposes:
 * side-to-move-relative phase-aware position evaluation through the loaded artifact
 * legacy bounded best-move search through the same phase-aware artifact evaluator
 * preset-based bounded best-move search with independent depth/node/time limits
+* deterministic bounded opponent move selection from search and selection config
 * ABI layout introspection for the C structs read by JavaScript
 
 The plain JavaScript wrapper lives in `wasm/js/wasmCore.mjs`. It converts the raw
@@ -47,6 +48,19 @@ try {
     { maxDepth: 64, maxTimeMs: 500 },
     "normal",
     14,
+  );
+  const opponent = artifact.chooseOpponentMove(
+    position,
+    {
+      limits: { maxDepth: 5, maxTimeMs: 150 },
+      preset: "normal",
+      exactEndgameEmpties: 0,
+      bestMoveProbabilityPermille: 650,
+      candidateRankLimit: 0,
+      candidatePercentPermille: 1000,
+    },
+    123n,
+    0,
   );
 } finally {
   artifact.free();
@@ -80,6 +94,14 @@ domains, with a 20% cumulative shallow-search ceiling. `easy`, the legacy API,
 nonmatching artifacts, and other internal exact thresholds remain disabled.
 Search results expose the position-aware effective selection as
 `probcutEnabled`.
+
+`chooseOpponentMove()` forwards policy scalars to `engine/opponent`. The engine
+requires a complete legal root candidate set before sampling and otherwise
+falls back to the search best move. The supplied 64-bit game seed and ply make
+the selected rank reproducible; the adapter does not own named UI levels or
+profile JSON. Unlike the general best-move search methods, opponent search
+requires `maxDepth >= 1`; a node-only or time-only depth-zero request is rejected
+because it cannot produce ranked legal root candidates.
 
 Each loaded evaluator owns a WASM-profile search session with an 8 MiB
 transposition-table byte budget. The power-of-two bucket allocator currently

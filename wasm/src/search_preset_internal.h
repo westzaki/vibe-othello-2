@@ -1,7 +1,6 @@
 #pragma once
 
-#include "vibe_othello/search/production_probcut.h"
-#include "vibe_othello/search/search.h"
+#include "vibe_othello/opponent/opponent.h"
 #include "vibe_othello_wasm/wasm_api.h"
 
 #include <algorithm>
@@ -9,8 +8,6 @@
 #include <cstdint>
 
 namespace vibe_othello::wasm_adapter::internal {
-
-inline constexpr std::uint8_t kProductionInternalExactEndgameEmpties = 8;
 
 inline bool is_valid_search_preset(std::uint32_t preset) noexcept {
   return preset == VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY ||
@@ -21,47 +18,19 @@ inline bool is_valid_search_preset(std::uint32_t preset) noexcept {
 inline search::SearchOptions
 search_options_for_preset(std::uint32_t preset, std::uint8_t exact_endgame_empties,
                           search::ProbCutRuntimeIdentityV1 runtime_identity = {}) noexcept {
-  const bool use_full_search_stack = preset == VIBE_OTHELLO_WASM_SEARCH_PRESET_NORMAL ||
-                                     preset == VIBE_OTHELLO_WASM_SEARCH_PRESET_HARD;
-  const std::uint8_t internal_exact_endgame_empties =
-      use_full_search_stack
-          ? std::min(exact_endgame_empties, kProductionInternalExactEndgameEmpties)
-          : exact_endgame_empties;
-
-  search::SearchOptions options{
-      .midgame =
-          search::MidgameSearchOptions{
-              .use_pvs = use_full_search_stack,
-              .use_aspiration = use_full_search_stack,
-              .use_iid = use_full_search_stack,
-              .use_midgame_tt = use_full_search_stack,
-          },
-      .ordering =
-          search::MoveOrderingOptions{
-              .use_tt_best_move_ordering = use_full_search_stack,
-              .use_history = use_full_search_stack,
-              .use_killers = use_full_search_stack,
-              .use_midgame_mobility_ordering = use_full_search_stack,
-              .use_endgame_parity_ordering = true,
-          },
-      .endgame =
-          search::EndgameSearchOptions{
-              .exact_endgame = exact_endgame_empties != 0,
-              .use_endgame_tt = use_full_search_stack,
-              .endgame_exact_empties = internal_exact_endgame_empties,
-              .endgame_wld_empties = 0,
-              .root_exact_endgame_empties =
-                  use_full_search_stack ? exact_endgame_empties : std::uint8_t{0},
-          },
-      .reporting = search::SearchReportingOptions{.multi_pv = 1},
-      .selective = search::SelectiveSearchOptionsV1{},
-      .mode = search::SearchMode::move,
-  };
-  if (use_full_search_stack) {
-    options.probcut_options = search::production_probcut_configuration_v1(
-                                  runtime_identity, options.mode, internal_exact_endgame_empties)
-                                  .options;
-  }
+  const opponent::SearchPreset engine_preset =
+      preset == VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY     ? opponent::SearchPreset::easy
+      : preset == VIBE_OTHELLO_WASM_SEARCH_PRESET_NORMAL ? opponent::SearchPreset::normal
+                                                         : opponent::SearchPreset::hard;
+  search::SearchOptions options = opponent::search_options_for_config(
+      opponent::SearchConfig{
+          .preset = engine_preset,
+          .exact_endgame_empties = exact_endgame_empties,
+      },
+      runtime_identity);
+  // The legacy best-move API keeps best-only reporting. Opponent play uses the
+  // engine policy directly and requests complete root candidates.
+  options.reporting.multi_pv = 1;
   return options;
 }
 

@@ -11,14 +11,22 @@ describe("OpeningScreen", () => {
     render(<OpeningScreen onStart={onStart} />);
 
     await user.click(screen.getByRole("radio", { name: /白・後手/ }));
-    await user.click(screen.getByRole("radio", { name: /つよい/ }));
+    await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
     await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
 
     expect(onStart).toHaveBeenCalledWith({
       mode: "cpu",
       humanColor: "white",
-      difficulty: "hard",
+      difficulty: 10,
     });
+  });
+
+  it("starts beginners at level 1 and exposes all ten levels", () => {
+    render(<OpeningScreen onStart={vi.fn()} />);
+
+    expect(screen.getAllByRole("radio", { name: /レベル/ })).toHaveLength(10);
+    expect(screen.getByRole("radio", { name: /レベル1 はじめて/ })).toBeChecked();
+    expect(screen.getByText("ルールを覚えながら遊ぼう")).toBeInTheDocument();
   });
 
   it("hides CPU-only choices for a two-player game", async () => {

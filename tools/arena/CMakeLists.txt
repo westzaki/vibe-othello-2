@@ -31,6 +31,11 @@ set_target_properties(vibe_othello_pattern_artifact_arena
 
 add_executable(vibe_othello_full_game_artifact_arena full_game_artifact_arena.cc)
 
+add_executable(vibe_othello_difficulty_arena difficulty_arena.cc)
+target_link_libraries(vibe_othello_difficulty_arena PRIVATE vibe_othello_arena_core)
+set_target_properties(vibe_othello_difficulty_arena
+                      PROPERTIES OUTPUT_NAME vibe-othello-difficulty-arena)
+
 add_library(vibe_othello_full_game_artifact_arena_core STATIC full_game_artifact_arena_core.cc)
 
 target_include_directories(vibe_othello_full_game_artifact_arena_core
@@ -157,4 +162,21 @@ if(BUILD_TESTING)
       ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/check_independent_opening_generator_smoke.py
       --exe $<TARGET_FILE:vibe_othello_generate_independent_openings>)
+
+  add_test(
+    NAME vibe_othello_difficulty_arena_smoke
+    COMMAND
+      ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_difficulty_matrix.py
+      --exe $<TARGET_FILE:vibe_othello_difficulty_arena>
+      --profiles ${PROJECT_SOURCE_DIR}/data/opponent/difficulty-v1.json
+      --artifact-manifest
+      ${PROJECT_SOURCE_DIR}/data/eval/artifacts/pattern-v2-egaroucid-lv17-full-value-v1/manifest.json
+      --openings ${CMAKE_CURRENT_SOURCE_DIR}/openings/smoke.txt
+      --output-dir ${CMAKE_CURRENT_BINARY_DIR}/difficulty-arena-smoke
+      --pairs 1:2
+      --seed 20260725 --opening-limit 1)
+
+  add_test(
+    NAME vibe_othello_difficulty_matrix_tests
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_difficulty_matrix.py)
 endif()

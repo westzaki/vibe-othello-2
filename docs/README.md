@@ -16,6 +16,7 @@ superseded routes belong under `experiments/`, not in the default reading path.
 | C++ style | `cpp-coding-style.md` |
 | Board core architecture | `architecture/board-core.md` |
 | Search architecture | `architecture/search.md` |
+| Opponent difficulty architecture | `architecture/opponent.md` |
 | Web app and WASM architecture | `architecture/web-app.md` |
 | Endgame architecture | `architecture/endgame.md` |
 | Evaluation architecture | `architecture/evaluation.md` |

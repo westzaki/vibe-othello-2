@@ -3,13 +3,14 @@ import type {
   EmscriptenModule,
   EmscriptenModuleFactory,
   WasmEvaluationArtifact,
+  WasmOpponentMoveResult,
   WasmPosition,
-  WasmSearchResult,
 } from "@vibe-othello/wasm-core";
 
+import { difficultyProfile } from "../domain/difficultyProfiles";
 import type {
   BoardSnapshot,
-  CpuDifficulty,
+  CpuLevel,
   CpuMoveResult,
   EngineRequest,
   EngineResponse,
@@ -34,27 +35,6 @@ type GeneratedModuleImport =
 type DispatchResult = BoardSnapshot | CpuMoveResult;
 type JsonObject = Record<string, unknown>;
 
-const CPU_SEARCH_LIMITS_BY_DIFFICULTY = {
-  easy: {
-    maxDepth: 64,
-    maxNodes: 0,
-    maxTimeMs: 100,
-  },
-  normal: {
-    maxDepth: 64,
-    maxNodes: 0,
-    maxTimeMs: 500,
-  },
-  hard: {
-    maxDepth: 64,
-    maxNodes: 0,
-    maxTimeMs: 1_500,
-  },
-} as const;
-
-const CPU_SEARCH_PRESET = "normal" as const;
-const CPU_SEARCH_EXACT_ENDGAME_EMPTIES = 14;
-
 const workerGlobal = self as unknown as WorkerGlobal;
 
 let core: WasmCore | null = null;
@@ -62,6 +42,8 @@ let currentPosition: WasmPosition | null = null;
 let defaultEvaluationArtifact: WasmEvaluationArtifact | null = null;
 let defaultEvaluationArtifactPromise: Promise<WasmEvaluationArtifact> | null = null;
 let requestQueue: Promise<void> = Promise.resolve();
+let gameSeed = newGameSeed();
+let gamePly = 0;
 
 workerGlobal.addEventListener("message", (event) => {
   requestQueue = requestQueue.then(() => handleRequest(event.data)).catch(() => undefined);
@@ -109,6 +91,8 @@ async function initialize(): Promise<BoardSnapshot> {
   const engine = await getCore();
   if (currentPosition === null) {
     currentPosition = engine.initialPosition();
+    gameSeed = newGameSeed();
+    gamePly = 0;
   }
   return snapshotFromPosition(engine, currentPosition);
 }
@@ -117,6 +101,8 @@ async function reset(): Promise<BoardSnapshot> {
   const engine = await getCore();
   defaultEvaluationArtifact?.resetSearchSession();
   currentPosition = engine.initialPosition();
+  gameSeed = newGameSeed();
+  gamePly = 0;
   return snapshotFromPosition(engine, currentPosition);
 }
 
@@ -126,6 +112,7 @@ async function applyMove(squareIndex: number): Promise<BoardSnapshot> {
 
   const result = engine.applyMove(position, squareIndex);
   currentPosition = result.position;
+  gamePly += 1;
   return snapshotFromPosition(engine, currentPosition);
 }
 
@@ -135,10 +122,11 @@ async function applyPass(): Promise<BoardSnapshot> {
 
   const result = engine.applyPass(position);
   currentPosition = result.position;
+  gamePly += 1;
   return snapshotFromPosition(engine, currentPosition);
 }
 
-async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
+async function cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult> {
   const engine = await getCore();
   const positionBefore = ensureCurrentPosition(engine);
   const queryBefore = engine.queryPosition(positionBefore);
@@ -150,6 +138,7 @@ async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
   if (!queryBefore.hasLegalMove) {
     const passResult = engine.applyPass(positionBefore);
     currentPosition = passResult.position;
+    gamePly += 1;
     return {
       snapshot: boardSnapshotFromQuery(passResult.position, passResult),
       cpuMove: {
@@ -162,11 +151,12 @@ async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
   }
 
   const artifact = await getDefaultEvaluationArtifact(engine);
-  const searchResult = artifact.searchBestMoveWithPreset(
+  const profile = difficultyProfile(difficulty);
+  const searchResult = artifact.chooseOpponentMove(
     positionBefore,
-    cpuSearchLimits(difficulty),
-    CPU_SEARCH_PRESET,
-    CPU_SEARCH_EXACT_ENDGAME_EMPTIES,
+    profile.engine,
+    gameSeed,
+    gamePly,
   );
   if (!searchResult.hasBestMove) {
     throw new Error("CPU search did not return a best move.");
@@ -176,6 +166,7 @@ async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
   if (searchResult.isPass) {
     const passResult = engine.applyPass(positionBefore);
     currentPosition = passResult.position;
+    gamePly += 1;
     return {
       snapshot: boardSnapshotFromQuery(passResult.position, passResult),
       cpuMove: {
@@ -204,6 +195,7 @@ async function cpuMove(difficulty: CpuDifficulty): Promise<CpuMoveResult> {
 
   const moveResult = engine.applyMove(positionBefore, squareIndex);
   currentPosition = moveResult.position;
+  gamePly += 1;
   return {
     snapshot: boardSnapshotFromQuery(moveResult.position, moveResult),
     cpuMove: {
@@ -320,14 +312,6 @@ async function loadDefaultEvaluationArtifact(engine: WasmCore): Promise<WasmEval
   return artifact;
 }
 
-function cpuSearchLimits(difficulty: CpuDifficulty) {
-  const limits = CPU_SEARCH_LIMITS_BY_DIFFICULTY[difficulty];
-  if (limits === undefined) {
-    throw new Error(`Invalid CPU difficulty: ${String(difficulty)}.`);
-  }
-  return limits;
-}
-
 async function fetchText(url: URL, description: string): Promise<string> {
   const response = await fetchReadable(url, description);
   return response.text();
@@ -394,7 +378,7 @@ function snapshotFromPosition(engine: WasmCore, position: WasmPosition): BoardSn
   return boardSnapshotFromQuery(position, engine.queryPosition(position));
 }
 
-function searchSummaryFromResult(result: WasmSearchResult): SearchSummary {
+function searchSummaryFromResult(result: WasmOpponentMoveResult): SearchSummary {
   return {
     score: result.score,
     completedDepth: result.completedDepth,
@@ -402,7 +386,15 @@ function searchSummaryFromResult(result: WasmSearchResult): SearchSummary {
     elapsedMs: result.elapsedMs,
     stopped: result.stopped,
     exact: result.exact,
+    selectedRank: result.selectedRank,
+    candidateCount: result.candidateCount,
   };
+}
+
+function newGameSeed(): bigint {
+  const words = new Uint32Array(2);
+  globalThis.crypto.getRandomValues(words);
+  return (BigInt(words[1]) << 32n) | BigInt(words[0]);
 }
 
 function toAppErrorMessage(error: unknown): string {

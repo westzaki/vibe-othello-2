@@ -1,5 +1,7 @@
+import { difficultyProfile, type CpuLevel } from "./difficultyProfiles";
+
 export type DiscColor = "black" | "white";
-export type CpuDifficulty = "easy" | "normal" | "hard";
+export type { CpuLevel } from "./difficultyProfiles";
 
 export type GameConfig =
   | {
@@ -8,7 +10,7 @@ export type GameConfig =
   | {
       mode: "cpu";
       humanColor: DiscColor;
-      difficulty: CpuDifficulty;
+      difficulty: CpuLevel;
     };
 
 export interface DiscCounts {
@@ -36,13 +38,7 @@ export function colorLabel(color: DiscColor): string {
   return color === "black" ? "黒" : "白";
 }
 
-export function difficultyLabel(difficulty: CpuDifficulty): string {
-  switch (difficulty) {
-    case "easy":
-      return "やさしい";
-    case "normal":
-      return "ふつう";
-    case "hard":
-      return "つよい";
-  }
+export function difficultyLabel(level: CpuLevel): string {
+  const profile = difficultyProfile(level);
+  return `Lv${level}・${profile.label}`;
 }

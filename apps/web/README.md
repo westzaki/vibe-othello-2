@@ -9,8 +9,8 @@ memory.
 
 The app has separate opening and game screens connected with hash-based routing
 that works on GitHub Pages. The opening screen supports local two-player games
-and CPU games. CPU games let the human select Black or White and choose Easy,
-Normal, or Hard. The game screen applies checked legal moves, automatically
+and CPU games. CPU games let the human select Black or White and choose one of
+ten gradual levels. The game screen applies checked legal moves, automatically
 passes when a side has no move, automatically plays every CPU turn, and shows
 the final disc count and winner when the engine reports a terminal position.
 
@@ -69,11 +69,12 @@ The Worker fetches the default pointer from
 from that static path, loads the bytes through `WasmCore.loadEvaluationArtifact()`,
 and uses the loaded artifact for CPU moves.
 
-The browser CPU search uses the `normal` algorithm preset at every difficulty,
-with a depth ceiling of 64, no node cap, and exact-score root search from 14
-empty squares. Difficulty changes only the per-move time budget: Easy is 100 ms,
-Normal is 500 ms, and Hard is 1500 ms. Iterative deepening returns the last
-completed depth when the time limit interrupts a deeper iteration.
+The browser imports the ten play profiles from
+`data/opponent/difficulty-v1.json`. Every level uses the same bounded depth-5
+analysis and 150 ms safety limit; the engine changes strength by varying how
+often it selects the highest-ranked candidate. This avoids adjacent search-depth
+and latency cliffs. The separate coach analysis profile is not exposed as a
+play level.
 
 The Worker retains the evaluator-owned search session across sequential CPU
 turns in one game, reusing transposition-table, history, and killer state. A
