@@ -49,6 +49,8 @@ declare module "@vibe-othello/wasm-core" {
       preset: WasmSearchPreset,
       exactEndgameEmpties?: number,
     ): WasmSearchResult;
+    setSearchSessionReuse(retain: boolean): void;
+    resetSearchSession(): void;
     free(): void;
   }
 

@@ -115,6 +115,7 @@ async function initialize(): Promise<BoardSnapshot> {
 
 async function reset(): Promise<BoardSnapshot> {
   const engine = await getCore();
+  defaultEvaluationArtifact?.resetSearchSession();
   currentPosition = engine.initialPosition();
   return snapshotFromPosition(engine, currentPosition);
 }
@@ -314,7 +315,9 @@ async function loadDefaultEvaluationArtifact(engine: WasmCore): Promise<WasmEval
 
   const weightsUrl = new URL(weightsPath, manifestUrl);
   const weightsBytes = await fetchBytes(weightsUrl, "evaluation artifact weights");
-  return engine.loadEvaluationArtifact(manifestText, weightsBytes);
+  const artifact = engine.loadEvaluationArtifact(manifestText, weightsBytes);
+  artifact.setSearchSessionReuse(true);
+  return artifact;
 }
 
 function cpuSearchLimits(difficulty: CpuDifficulty) {
