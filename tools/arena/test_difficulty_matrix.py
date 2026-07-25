@@ -31,6 +31,9 @@ def profile(level: int, depth: int = 5) -> dict:
             "best_move_probability_permille": level * 100,
             "candidate_rank_limit": 0,
             "candidate_percent_permille": 1000,
+            "corner_preference": "none",
+            "corner_preference_permille": 0,
+            "flip_count_preference_permille": 0,
         },
     }
 

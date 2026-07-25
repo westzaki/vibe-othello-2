@@ -109,11 +109,20 @@ def encode_config(profile: dict[str, Any]) -> str:
         engine.get("best_move_probability_permille"),
         engine.get("candidate_rank_limit"),
         engine.get("candidate_percent_permille"),
+        engine.get("corner_preference"),
+        engine.get("corner_preference_permille"),
+        engine.get("flip_count_preference_permille"),
     )
     if fields[0] not in {"easy", "normal", "hard"}:
         raise ValueError("difficulty profile has an invalid search preset")
-    if any(not isinstance(value, int) for value in fields[1:]):
+    if any(not isinstance(value, int) for value in (*fields[1:8], *fields[9:11])):
         raise ValueError("difficulty profile numeric engine fields must be integers")
+    if fields[8] not in {"none", "searched-best", "probabilistic"}:
+        raise ValueError("difficulty profile has an invalid corner preference")
+    if not 0 <= fields[9] <= 1000:
+        raise ValueError("difficulty profile has an invalid corner preference probability")
+    if not 0 <= fields[10] <= 1000:
+        raise ValueError("difficulty profile has an invalid flip-count preference")
     if fields[1] < 1:
         raise ValueError("difficulty opponent max_depth must be at least 1")
     if fields[2] < 0 or fields[3] < 0:

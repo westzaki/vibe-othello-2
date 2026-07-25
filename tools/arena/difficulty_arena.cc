@@ -169,9 +169,10 @@ std::vector<std::string_view> split(std::string_view text, char delimiter) {
 }
 
 std::optional<opponent::Config> parse_config(std::string_view text) {
-  // preset,max_depth,max_nodes,max_time_ms,exact,best_permille,rank_limit,percent_permille
+  // preset,max_depth,max_nodes,max_time_ms,exact,best_permille,rank_limit,percent_permille,
+  // corner_preference,corner_preference_permille,flip_count_preference_permille
   const std::vector<std::string_view> fields = split(text, ',');
-  if (fields.size() != 8) {
+  if (fields.size() != 11) {
     return std::nullopt;
   }
   opponent::SearchPreset preset{};
@@ -184,6 +185,16 @@ std::optional<opponent::Config> parse_config(std::string_view text) {
   } else {
     return std::nullopt;
   }
+  opponent::CornerPreference corner_preference{};
+  if (fields[8] == "none") {
+    corner_preference = opponent::CornerPreference::none;
+  } else if (fields[8] == "searched-best") {
+    corner_preference = opponent::CornerPreference::searched_best;
+  } else if (fields[8] == "probabilistic") {
+    corner_preference = opponent::CornerPreference::probabilistic;
+  } else {
+    return std::nullopt;
+  }
   const auto max_depth = parse_integer<int>(fields[1]);
   const auto max_nodes = parse_integer<std::uint64_t>(fields[2]);
   const auto max_time_ms = parse_integer<std::uint64_t>(fields[3]);
@@ -191,14 +202,19 @@ std::optional<opponent::Config> parse_config(std::string_view text) {
   const auto best = parse_integer<unsigned int>(fields[5]);
   const auto rank = parse_integer<unsigned int>(fields[6]);
   const auto percent = parse_integer<unsigned int>(fields[7]);
+  const auto corner_preference_permille = parse_integer<unsigned int>(fields[9]);
+  const auto flip_count_preference = parse_integer<unsigned int>(fields[10]);
   if (!max_depth.has_value() || !max_nodes.has_value() || !max_time_ms.has_value() ||
       !exact.has_value() || !best.has_value() || !rank.has_value() || !percent.has_value() ||
+      !corner_preference_permille.has_value() || !flip_count_preference.has_value() ||
       *max_depth > std::numeric_limits<search::Depth>::max() ||
       *max_time_ms > static_cast<std::uint64_t>(std::chrono::milliseconds::max().count()) ||
       *exact > std::numeric_limits<std::uint8_t>::max() ||
       *best > std::numeric_limits<std::uint16_t>::max() ||
       *rank > std::numeric_limits<std::uint8_t>::max() ||
-      *percent > std::numeric_limits<std::uint16_t>::max()) {
+      *percent > std::numeric_limits<std::uint16_t>::max() ||
+      *corner_preference_permille > std::numeric_limits<std::uint16_t>::max() ||
+      *flip_count_preference > std::numeric_limits<std::uint16_t>::max()) {
     return std::nullopt;
   }
   opponent::Config config{
@@ -218,6 +234,9 @@ std::optional<opponent::Config> parse_config(std::string_view text) {
               .best_move_probability_permille = static_cast<std::uint16_t>(*best),
               .candidate_rank_limit = static_cast<std::uint8_t>(*rank),
               .candidate_percent_permille = static_cast<std::uint16_t>(*percent),
+              .corner_preference = corner_preference,
+              .corner_preference_permille = static_cast<std::uint16_t>(*corner_preference_permille),
+              .flip_count_preference_permille = static_cast<std::uint16_t>(*flip_count_preference),
           },
   };
   if (!opponent::is_valid(config)) {

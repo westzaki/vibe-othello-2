@@ -35,6 +35,7 @@ declare module "@vibe-othello/wasm-core" {
     | "heuristic"
     | "exactDiscDiff"
     | "winLossDraw";
+  export type WasmCornerPreference = "none" | "searched-best" | "probabilistic";
 
   export interface WasmSearchResult {
     hasBestMove: boolean;
@@ -58,6 +59,9 @@ declare module "@vibe-othello/wasm-core" {
     bestMoveProbabilityPermille: number;
     candidateRankLimit: number;
     candidatePercentPermille: number;
+    cornerPreference: WasmCornerPreference;
+    cornerPreferencePermille: number;
+    flipCountPreferencePermille: number;
   }
 
   export interface WasmAnalysisConfig {

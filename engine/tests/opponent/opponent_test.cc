@@ -21,6 +21,13 @@ public:
   }
 };
 
+class ZeroEvaluator final : public search::Evaluator {
+public:
+  search::Score evaluate(const board_core::Position&) const noexcept override {
+    return 0;
+  }
+};
+
 class CornerEvaluator final : public search::Evaluator {
 public:
   explicit CornerEvaluator(search::Score corner_weight = 100) : corner_weight_(corner_weight) {}
@@ -105,7 +112,7 @@ TEST_CASE("opponent selection is deterministic and legal", "[opponent]") {
            board_core::bit(first.move->square)) != 0);
 }
 
-TEST_CASE("all play strengths preserve a searched-best corner", "[opponent]") {
+TEST_CASE("searched-best corner preference preserves a searched-best corner", "[opponent]") {
   const std::optional<board_core::Position> position = board_core::parse_position(
       "......../.....B../...WBBW./...BBB../...WWBW./..W..W../.W....W./........ b");
   REQUIRE(position.has_value());
@@ -117,6 +124,7 @@ TEST_CASE("all play strengths preserve a searched-best corner", "[opponent]") {
       .best_move_probability_permille = 0,
       .candidate_rank_limit = 0,
       .candidate_percent_permille = 1000,
+      .corner_preference = CornerPreference::searched_best,
   });
   const MoveResult result = choose_move(session, *position, evaluator, config, 0);
 
@@ -125,6 +133,30 @@ TEST_CASE("all play strengths preserve a searched-best corner", "[opponent]") {
   REQUIRE(result.move.has_value());
   REQUIRE(result.move == result.search.best_move);
   REQUIRE(result.selected_rank == 1);
+  REQUIRE((result.move->square.index == 0 || result.move->square.index == 7 ||
+           result.move->square.index == 56 || result.move->square.index == 63));
+}
+
+TEST_CASE("full corner preference promotes a lower-ranked corner", "[opponent]") {
+  const std::optional<board_core::Position> position = board_core::parse_position(
+      "......../.....B../...WBBW./...BBB../...WWBW./..W..W../.W....W./........ b");
+  REQUIRE(position.has_value());
+
+  CornerEvaluator evaluator{-100};
+  search::SearchSession session;
+  const Config config = depth_one_config(SelectionConfig{
+      .best_move_probability_permille = 1000,
+      .candidate_rank_limit = 0,
+      .candidate_percent_permille = 1000,
+      .corner_preference = CornerPreference::probabilistic,
+      .corner_preference_permille = 1000,
+  });
+  const MoveResult result = choose_move(session, *position, evaluator, config, 0);
+
+  REQUIRE(result.status == MoveStatus::ok);
+  REQUIRE(result.complete_candidate_set);
+  REQUIRE(result.move.has_value());
+  REQUIRE(result.selected_rank > 1);
   REQUIRE((result.move->square.index == 0 || result.move->square.index == 7 ||
            result.move->square.index == 56 || result.move->square.index == 63));
 }
@@ -149,6 +181,39 @@ TEST_CASE("best-only strength does not prefer a lower-ranked corner", "[opponent
   REQUIRE(result.selected_rank == 1);
   REQUIRE_FALSE((result.move->square.index == 0 || result.move->square.index == 7 ||
                  result.move->square.index == 56 || result.move->square.index == 63));
+}
+
+TEST_CASE("flip-count preference makes human-like greedy non-best choices", "[opponent]") {
+  const board_core::Position position =
+      position_after_fixed_choices({3, 2, 1, 0, 2, 3, 0, 1, 2, 0});
+  REQUIRE_FALSE((board_core::legal_moves(position) & UINT64_C(0x8100000000000081)) != 0);
+
+  ZeroEvaluator evaluator;
+  search::SearchSession search_rank_session;
+  search::SearchSession flip_count_session;
+  const SelectionConfig search_rank{
+      .best_move_probability_permille = 0,
+      .candidate_rank_limit = 0,
+      .candidate_percent_permille = 1000,
+      .corner_preference = CornerPreference::none,
+      .flip_count_preference_permille = 0,
+  };
+  SelectionConfig flip_count = search_rank;
+  flip_count.flip_count_preference_permille = 1000;
+
+  const MoveResult ranked =
+      choose_move(search_rank_session, position, evaluator, depth_one_config(search_rank), 3);
+  const MoveResult greedy =
+      choose_move(flip_count_session, position, evaluator, depth_one_config(flip_count), 3);
+
+  REQUIRE(ranked.status == MoveStatus::ok);
+  REQUIRE(greedy.status == MoveStatus::ok);
+  REQUIRE(ranked.move.has_value());
+  REQUIRE(greedy.move.has_value());
+  REQUIRE(ranked.move->square.index == 10);
+  REQUIRE(greedy.move->square.index == 52);
+  REQUIRE(std::popcount(board_core::flips_for_move(position, greedy.move->square)) == 3);
+  REQUIRE(greedy.selected_rank == 6);
 }
 
 TEST_CASE("best-only opponent policy always publishes rank one", "[opponent]") {
@@ -342,6 +407,18 @@ TEST_CASE("opponent rejects malformed selection and unbounded search configs", "
 
   config = depth_one_config(SelectionConfig{});
   config.search.limits.infinite = true;
+  REQUIRE_FALSE(is_valid(config));
+
+  config = depth_one_config(SelectionConfig{});
+  config.selection.corner_preference = static_cast<CornerPreference>(255);
+  REQUIRE_FALSE(is_valid(config));
+
+  config = depth_one_config(SelectionConfig{});
+  config.selection.corner_preference_permille = 1001;
+  REQUIRE_FALSE(is_valid(config));
+
+  config = depth_one_config(SelectionConfig{});
+  config.selection.flip_count_preference_permille = 1001;
   REQUIRE_FALSE(is_valid(config));
 }
 

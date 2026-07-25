@@ -73,7 +73,7 @@ describe("OpeningScreen", () => {
 
     expect(screen.getAllByRole("radio", { name: /レベル/ })).toHaveLength(10);
     expect(screen.getByRole("radio", { name: /レベル1 はじめて/ })).toBeChecked();
-    expect(screen.getByText("ルールを覚えながら遊ぼう")).toBeInTheDocument();
+    expect(screen.getByText("角とたくさん返せる手が大好き")).toBeInTheDocument();
   });
 
   it("hides CPU-only choices for a two-player game", async () => {

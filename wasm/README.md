@@ -59,6 +59,9 @@ try {
       bestMoveProbabilityPermille: 650,
       candidateRankLimit: 0,
       candidatePercentPermille: 1000,
+      cornerPreference: "probabilistic",
+      cornerPreferencePermille: 650,
+      flipCountPreferencePermille: 400,
     },
     123n,
     0,
@@ -111,9 +114,12 @@ applying display or review policy.
 requires a complete legal root candidate set before sampling and otherwise
 falls back to the search best move. The supplied 64-bit game seed and ply make
 the selected rank reproducible; the adapter does not own named UI levels or
-profile JSON. Unlike the general best-move search methods, opponent search
-requires `maxDepth >= 1`; a node-only or time-only depth-zero request is rejected
-because it cannot produce ranked legal root candidates.
+profile JSON. The wrapper uses opponent-policy C ABI v2, which adds explicit
+corner-promotion and immediate-flip probabilities. C ABI v1 remains available
+for compatibility with the prior searched-best-corner behavior. Unlike the
+general best-move search methods, opponent search requires `maxDepth >= 1`; a
+node-only or time-only depth-zero request is rejected because it cannot produce
+ranked legal root candidates.
 
 `analyzeRootMoves()` runs the same complete-root search policy without applying
 a move. It returns up to the caller-requested number of candidates in
