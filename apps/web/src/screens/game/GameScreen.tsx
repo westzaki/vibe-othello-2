@@ -75,7 +75,11 @@ export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
           </div>
         </header>
 
-        <PlayerScoreboard config={config} snapshot={snapshot} />
+        <PlayerScoreboard
+          config={config}
+          snapshot={snapshot}
+          turnReady={state.phase === "ready"}
+        />
         <GameStatusBanner state={state} />
 
         <div className={styles.boardStage}>

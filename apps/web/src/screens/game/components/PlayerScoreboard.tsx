@@ -6,13 +6,18 @@ import { playerLabel } from "../model/gamePresentation";
 interface PlayerScoreboardProps {
   config: GameConfig;
   snapshot: BoardSnapshot | null;
+  turnReady: boolean;
 }
 
-export function PlayerScoreboard({ config, snapshot }: PlayerScoreboardProps) {
+export function PlayerScoreboard({
+  config,
+  snapshot,
+  turnReady,
+}: PlayerScoreboardProps) {
   return (
     <section className={styles.players} aria-label="プレイヤーとスコア">
       <p className={styles.visuallyHidden} aria-live="polite" aria-atomic="true">
-        {snapshot && !snapshot.isTerminal
+        {turnReady && snapshot && !snapshot.isTerminal
           ? `${playerLabel(config, snapshot.sideToMove)}の手番`
           : ""}
       </p>
@@ -20,7 +25,11 @@ export function PlayerScoreboard({ config, snapshot }: PlayerScoreboardProps) {
         color="black"
         label={playerLabel(config, "black")}
         count={snapshot?.discCounts.black ?? "—"}
-        active={snapshot?.sideToMove === "black" && !snapshot.isTerminal}
+        active={
+          turnReady &&
+          snapshot?.sideToMove === "black" &&
+          !snapshot.isTerminal
+        }
       />
       <div className={styles.versus} aria-hidden="true">
         VS
@@ -29,7 +38,11 @@ export function PlayerScoreboard({ config, snapshot }: PlayerScoreboardProps) {
         color="white"
         label={playerLabel(config, "white")}
         count={snapshot?.discCounts.white ?? "—"}
-        active={snapshot?.sideToMove === "white" && !snapshot.isTerminal}
+        active={
+          turnReady &&
+          snapshot?.sideToMove === "white" &&
+          !snapshot.isTerminal
+        }
       />
     </section>
   );

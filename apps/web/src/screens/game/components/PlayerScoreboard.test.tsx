@@ -20,7 +20,7 @@ function snapshot(overrides: Partial<BoardSnapshot> = {}): BoardSnapshot {
 }
 
 describe("PlayerScoreboard", () => {
-  it("announces the active player when the turn changes", () => {
+  it("announces the human turn only after the post-CPU snapshot becomes ready", () => {
     const config: GameConfig = {
       mode: "cpu",
       humanColor: "black",
@@ -28,17 +28,28 @@ describe("PlayerScoreboard", () => {
       coachEnabled: true,
     };
     const { rerender } = render(
-      <PlayerScoreboard config={config} snapshot={snapshot({ sideToMove: "white" })} />,
+      <PlayerScoreboard
+        config={config}
+        snapshot={snapshot({ sideToMove: "black" })}
+        turnReady={false}
+      />,
     );
 
-    const liveRegion = screen.getByText("CPUの手番");
+    const liveRegion = document.querySelector('[aria-live="polite"]');
+    expect(liveRegion).toBeEmptyDOMElement();
     expect(liveRegion).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByText("手番")).not.toBeInTheDocument();
 
     rerender(
-      <PlayerScoreboard config={config} snapshot={snapshot({ sideToMove: "black" })} />,
+      <PlayerScoreboard
+        config={config}
+        snapshot={snapshot({ sideToMove: "black" })}
+        turnReady
+      />,
     );
 
     expect(screen.getByText("あなたの手番")).toBe(liveRegion);
+    expect(screen.getByText("手番")).toBeInTheDocument();
   });
 
   it("leaves the live region empty after the game ends", () => {
@@ -51,6 +62,7 @@ describe("PlayerScoreboard", () => {
           legalMoves: [],
           result: { black: 40, white: 24, winner: "black" },
         })}
+        turnReady
       />,
     );
 
