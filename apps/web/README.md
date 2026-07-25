@@ -21,7 +21,8 @@ the result, holds a completed CPU choice briefly before revealing its move,
 keeps a clear in-board pass animation visible before advancing, and opens a
 game-style result overlay with the winner and final disc count when the engine
 reports a terminal position. When the operating system requests reduced motion,
-the color-change stagger and its gameplay wait are removed together.
+the color-change stagger and its gameplay wait are removed together without
+restarting the active game.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is

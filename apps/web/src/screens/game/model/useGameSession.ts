@@ -33,6 +33,8 @@ export function useGameSession(
   const clientRef = useRef<GameEngineClient | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const matchMode = config.mode;
   const humanColor = config.mode === "cpu" ? config.humanColor : null;
   const cpuDifficulty = config.mode === "cpu" ? config.difficulty : 5;
@@ -50,8 +52,10 @@ export function useGameSession(
   );
   const feedbackWaitDurationMs = useCallback(
     (previous: BoardSnapshot | null, current: BoardSnapshot) =>
-      reducedMotion ? 0 : boardMoveFeedbackDurationMs(previous, current),
-    [reducedMotion],
+      reducedMotionRef.current
+        ? 0
+        : boardMoveFeedbackDurationMs(previous, current),
+    [],
   );
 
   const settleAutomaticTurns = useCallback(

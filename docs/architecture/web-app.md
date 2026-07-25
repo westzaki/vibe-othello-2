@@ -139,6 +139,9 @@ An app-level motion-preference provider observes
 orchestration consume that single value. Reduced motion collapses color-change
 and sound staggering to zero and skips the corresponding feedback wait, while
 leaving the deliberate CPU reveal delay and pass notice timing unchanged.
+Turn orchestration reads the latest preference without making it part of the
+Worker lifecycle, so changing the media query during a game cannot recreate the
+client or reset the current position.
 
 ## Boundary Data
 

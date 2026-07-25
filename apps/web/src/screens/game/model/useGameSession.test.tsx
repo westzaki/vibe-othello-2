@@ -202,6 +202,85 @@ describe("useGameSession", () => {
     unmount();
   });
 
+  it("keeps the current game when reduced motion changes and skips the next feedback wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const initial = snapshot("black", [19]);
+      initial.cells[27] = "white";
+      initial.cells[28] = "black";
+      initial.cells[35] = "black";
+      initial.cells[36] = "white";
+      const afterBlackMove = snapshot("white", [18]);
+      afterBlackMove.cells = [...initial.cells];
+      afterBlackMove.cells[19] = "black";
+      afterBlackMove.cells[27] = "black";
+      const afterWhiteMove = snapshot("black", [17]);
+      afterWhiteMove.cells = [...afterBlackMove.cells];
+      afterWhiteMove.cells[18] = "white";
+      afterWhiteMove.cells[27] = "white";
+      const init = vi.fn().mockResolvedValue(initial);
+      const applyMove = vi
+        .fn()
+        .mockResolvedValueOnce(afterBlackMove)
+        .mockResolvedValueOnce(afterWhiteMove);
+      const client: GameEngineClient = {
+        init,
+        reset: vi.fn().mockResolvedValue(initial),
+        applyMove,
+        applyPass: vi.fn(),
+        cpuMove: vi.fn(),
+        dispose: vi.fn(),
+      };
+      const createClient = vi.fn(() => client);
+      const { result, rerender } = renderHook(
+        ({ reducedMotion }: { reducedMotion: boolean }) =>
+          useGameSession(
+            { mode: "twoPlayers" },
+            { createClient, reducedMotion },
+          ),
+        { initialProps: { reducedMotion: false } },
+      );
+      await act(async () => Promise.resolve());
+
+      let firstPlayPromise: Promise<void> | undefined;
+      act(() => {
+        firstPlayPromise = result.current.play(19);
+      });
+      await act(async () => Promise.resolve());
+      expect(result.current.state).toMatchObject({
+        phase: "working",
+        operation: "move",
+        snapshot: afterBlackMove,
+      });
+      await act(async () => vi.runAllTimersAsync());
+      await act(async () => {
+        await firstPlayPromise;
+      });
+      expect(result.current.state.snapshot).toBe(afterBlackMove);
+
+      rerender({ reducedMotion: true });
+      await act(async () => Promise.resolve());
+
+      expect(createClient).toHaveBeenCalledOnce();
+      expect(init).toHaveBeenCalledOnce();
+      expect(client.dispose).not.toHaveBeenCalled();
+      expect(result.current.state.snapshot).toBe(afterBlackMove);
+
+      await act(async () => {
+        await result.current.play(18);
+      });
+
+      expect(applyMove).toHaveBeenCalledTimes(2);
+      expect(result.current.state).toMatchObject({
+        phase: "ready",
+        snapshot: afterWhiteMove,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("automatically passes a side that has no legal move", async () => {
     const beforePass = snapshot("black", []);
     const afterPass = snapshot("white", [18]);
