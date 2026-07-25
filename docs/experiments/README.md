@@ -1,9 +1,45 @@
-# Experiment Log Archive
+# Experiment Archive
 
-This directory contains historical experiment notes. These docs are not part of
-the default reading path for normal development; read them only when a task needs
-the specific experiment context.
+This directory is the single index for historical measurements, baselines, and
+superseded experimental routes. These notes are evidence records, not current
+architecture or workflow documentation. Read them only when the specific
+historical context is needed.
 
-| Doc | Scope | Current status | Superseded by / Notes |
-| --- | --- | --- | --- |
-| `pattern-learning-history.md` | Consolidated pattern-learning history from observed-label diagnostics through exact-root, move-teacher, repeated 100k validation, broader arena, and experimental-default selection. | Historical archive. | Explains the adopted route and the rejected or deferred alternatives in one timeline. |
+Current behavior and operational instructions belong in the relevant
+architecture, benchmark, tool, or data-policy document. Raw reports, logs,
+corpora, and machine-specific outputs remain outside the repository under the
+local measurement directories described in the root `README.md`.
+
+## Catalog
+
+| Date or period | Area | Doc | Status | Revision / evidence identity |
+| --- | --- | --- | --- | --- |
+| 2026-07-25 | External strength | `external-ntest-2026-07-25.md` | Book-off NTest baseline; not an Elo claim. | Vibe `9430dd4`; raw report SHA-256 recorded in the note. |
+| 2026-06-15 | Search / endgame | `endgame-high-empty-20.md` | Historical exploratory record; not a benchmark baseline. | Initial result at `98dbad8`; later revisions are identified per section. |
+| Multiple campaigns | Evaluation / learning | `pattern-learning-history.md` | Consolidated adoption history. | Multiple revisions and artifacts; decisive evidence is retained in the timeline. |
+
+## Adding or Updating a Record
+
+Use one immutable note per dated baseline or bounded campaign. Name it
+`<area>-<subject>-YYYY-MM-DD.md`. Use a `*-history.md` file only when the purpose
+is to consolidate a multi-stage route and remove superseded per-run journals.
+
+Every new record must include:
+
+* purpose, scope, and non-claims;
+* measurement date and exact Vibe revision, including dirty state;
+* tool, executable, artifact, corpus, opening, and opponent identities needed
+  to distinguish the run, using content checksums where practical;
+* limits, seeds, pairing, hardware-sensitive settings, and failure handling;
+* compact results, interpretation, limitations, and the resulting decision;
+* the generic local evidence location without a user name or host-specific
+  absolute path.
+
+Do not silently replace numbers in a historical record. Label corrections and
+follow-ups explicitly, or add a new dated record when conditions or revisions
+change. Add every retained note to the catalog and link only this archive from
+the top-level documentation index.
+
+Delete scratch notes, duplicated PR narratives, raw output, and superseded
+per-run journals after their durable evidence and decision have been folded
+into a cataloged record.
