@@ -7,6 +7,7 @@ import { OpeningScreen } from "../screens/opening/OpeningScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { AppLayout } from "./layouts/AppLayout";
 import { GameFlowProvider, useGameFlow } from "./providers/GameFlowProvider";
+import { ReducedMotionProvider } from "./providers/ReducedMotionProvider";
 import {
   SoundSettingsProvider,
   useSoundSettings,
@@ -14,7 +15,7 @@ import {
 
 function OpeningRoute() {
   const navigate = useNavigate();
-  const { startGame } = useGameFlow();
+  const { setupDraft, setSetupDraft, startGame } = useGameFlow();
   const { soundEnabled } = useSoundSettings();
 
   function handleStart(config: GameConfig) {
@@ -27,6 +28,8 @@ function OpeningRoute() {
 
   return (
     <OpeningScreen
+      setupDraft={setupDraft}
+      onSetupDraftChange={setSetupDraft}
       onStart={handleStart}
       onOpenSettings={() => void navigate("/settings")}
     />
@@ -79,18 +82,20 @@ function GameRoute() {
 export default function App() {
   return (
     <HashRouter>
-      <SoundSettingsProvider>
-        <GameFlowProvider>
-          <Routes>
-            <Route element={<AppLayout />}>
-              <Route index element={<OpeningRoute />} />
-              <Route path="settings" element={<SettingsRoute />} />
-              <Route path="game" element={<GameRoute />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Route>
-          </Routes>
-        </GameFlowProvider>
-      </SoundSettingsProvider>
+      <ReducedMotionProvider>
+        <SoundSettingsProvider>
+          <GameFlowProvider>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route index element={<OpeningRoute />} />
+                <Route path="settings" element={<SettingsRoute />} />
+                <Route path="game" element={<GameRoute />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </GameFlowProvider>
+        </SoundSettingsProvider>
+      </ReducedMotionProvider>
     </HashRouter>
   );
 }

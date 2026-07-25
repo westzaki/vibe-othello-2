@@ -1,8 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { playMoveFeedbackSounds } from "../../../audio/gameAudio";
 import type { BoardSnapshot } from "../../../workers/protocol";
 import {
+  collapseBoardMoveFeedbackDelays,
   createBoardMoveFeedback,
   type BoardMoveFeedback,
 } from "./boardMoveFeedback";
@@ -15,10 +22,18 @@ interface ActiveMoveFeedback {
 export function useBoardMoveFeedback(
   snapshot: BoardSnapshot | null,
   soundEnabled: boolean,
+  reducedMotion: boolean,
 ): BoardMoveFeedback | null {
   const previousSnapshot = useRef<BoardSnapshot | null>(null);
   const [active, setActive] = useState<ActiveMoveFeedback | null>(null);
-  const feedback = active?.snapshot === snapshot ? active.feedback : null;
+  const activeFeedback = active?.snapshot === snapshot ? active.feedback : null;
+  const feedback = useMemo(
+    () =>
+      activeFeedback !== null && reducedMotion
+        ? collapseBoardMoveFeedbackDelays(activeFeedback)
+        : activeFeedback,
+    [activeFeedback, reducedMotion],
+  );
 
   useLayoutEffect(() => {
     if (snapshot === null) {

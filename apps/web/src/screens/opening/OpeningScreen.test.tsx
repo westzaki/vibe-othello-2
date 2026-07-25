@@ -1,14 +1,44 @@
+import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  DEFAULT_GAME_SETUP_DRAFT,
+  type GameConfig,
+  type GameSetupDraft,
+} from "../../domain/game";
 import { OpeningScreen } from "./OpeningScreen";
+
+function renderOpening({
+  onStart = vi.fn(),
+  onOpenSettings = vi.fn(),
+}: {
+  onStart?: (config: GameConfig) => void;
+  onOpenSettings?: () => void;
+} = {}) {
+  function Harness() {
+    const [setupDraft, setSetupDraft] = useState<GameSetupDraft>(
+      DEFAULT_GAME_SETUP_DRAFT,
+    );
+    return (
+      <OpeningScreen
+        setupDraft={setupDraft}
+        onSetupDraftChange={setSetupDraft}
+        onStart={onStart}
+        onOpenSettings={onOpenSettings}
+      />
+    );
+  }
+
+  render(<Harness />);
+}
 
 describe("OpeningScreen", () => {
   it("starts a CPU game with the selected side and difficulty", async () => {
     const user = userEvent.setup();
     const onStart = vi.fn();
-    render(<OpeningScreen onStart={onStart} onOpenSettings={vi.fn()} />);
+    renderOpening({ onStart });
 
     await user.click(screen.getByRole("radio", { name: /白・後手/ }));
     await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
@@ -22,7 +52,7 @@ describe("OpeningScreen", () => {
   });
 
   it("starts beginners at level 1 and exposes all ten levels", () => {
-    render(<OpeningScreen onStart={vi.fn()} onOpenSettings={vi.fn()} />);
+    renderOpening();
 
     expect(screen.getAllByRole("radio", { name: /レベル/ })).toHaveLength(10);
     expect(screen.getByRole("radio", { name: /レベル1 はじめて/ })).toBeChecked();
@@ -32,7 +62,7 @@ describe("OpeningScreen", () => {
   it("hides CPU-only choices for a two-player game", async () => {
     const user = userEvent.setup();
     const onStart = vi.fn();
-    render(<OpeningScreen onStart={onStart} onOpenSettings={vi.fn()} />);
+    renderOpening({ onStart });
 
     await user.click(screen.getByRole("radio", { name: /ふたりで/ }));
 
@@ -44,9 +74,7 @@ describe("OpeningScreen", () => {
   it("opens the settings screen from the opening", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
-    render(
-      <OpeningScreen onStart={vi.fn()} onOpenSettings={onOpenSettings} />,
-    );
+    renderOpening({ onOpenSettings });
 
     await user.click(screen.getByRole("button", { name: "設定" }));
 

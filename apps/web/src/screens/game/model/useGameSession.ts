@@ -17,9 +17,17 @@ import {
 const PASS_NOTICE_DURATION_MS = 900;
 const CPU_MOVE_REVEAL_DELAY_MS = 900;
 
+interface GameSessionOptions {
+  createClient?: GameEngineClientFactory;
+  reducedMotion?: boolean;
+}
+
 export function useGameSession(
   config: GameConfig,
-  createClient: GameEngineClientFactory = createEngineWorkerClient,
+  {
+    createClient = createEngineWorkerClient,
+    reducedMotion = false,
+  }: GameSessionOptions = {},
 ) {
   const [state, dispatch] = useReducer(gameSessionReducer, initialGameSessionState);
   const clientRef = useRef<GameEngineClient | null>(null);
@@ -39,6 +47,11 @@ export function useGameSession(
       return isCurrentLifecycle(lifecycleId);
     },
     [isCurrentLifecycle],
+  );
+  const feedbackWaitDurationMs = useCallback(
+    (previous: BoardSnapshot | null, current: BoardSnapshot) =>
+      reducedMotion ? 0 : boardMoveFeedbackDurationMs(previous, current),
+    [reducedMotion],
   );
 
   const settleAutomaticTurns = useCallback(
@@ -73,13 +86,15 @@ export function useGameSession(
             return;
           }
           snapshot = result.snapshot;
-          const feedbackDurationMs = boardMoveFeedbackDurationMs(
+          const moveFeedbackDurationMs = feedbackWaitDurationMs(
             snapshotBeforeCpuMove,
             snapshot,
           );
-          if (feedbackDurationMs > 0) {
+          if (moveFeedbackDurationMs > 0) {
             dispatch({ type: "operationStarted", operation: "cpu", snapshot });
-            if (!(await waitWhileCurrent(feedbackDurationMs, lifecycleId))) {
+            if (
+              !(await waitWhileCurrent(moveFeedbackDurationMs, lifecycleId))
+            ) {
               return;
             }
           }
@@ -92,6 +107,7 @@ export function useGameSession(
     },
     [
       cpuDifficulty,
+      feedbackWaitDurationMs,
       humanColor,
       isCurrentLifecycle,
       matchMode,
@@ -147,13 +163,15 @@ export function useGameSession(
       try {
         const snapshot = await request(client);
         if (isCurrentLifecycle(lifecycleId)) {
-          const feedbackDurationMs =
+          const moveFeedbackDurationMs =
             operation === "move"
-              ? boardMoveFeedbackDurationMs(state.snapshot, snapshot)
+              ? feedbackWaitDurationMs(state.snapshot, snapshot)
               : 0;
-          if (feedbackDurationMs > 0) {
+          if (moveFeedbackDurationMs > 0) {
             dispatch({ type: "operationStarted", operation, snapshot });
-            if (!(await waitWhileCurrent(feedbackDurationMs, lifecycleId))) {
+            if (
+              !(await waitWhileCurrent(moveFeedbackDurationMs, lifecycleId))
+            ) {
               return;
             }
           }
@@ -173,6 +191,7 @@ export function useGameSession(
     },
     [
       isCurrentLifecycle,
+      feedbackWaitDurationMs,
       settleAutomaticTurns,
       state.snapshot,
       waitWhileCurrent,

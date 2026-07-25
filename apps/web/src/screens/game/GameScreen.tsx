@@ -1,3 +1,4 @@
+import { useReducedMotion } from "../../app/providers/ReducedMotionProvider";
 import { isHumanColor, type GameConfig } from "../../domain/game";
 import { GameSidePanel } from "./components/GameSidePanel";
 import { GameEventOverlay } from "./components/GameEventOverlay";
@@ -15,7 +16,8 @@ interface GameScreenProps {
 }
 
 export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
-  const { state, play, restart } = useGameSession(config);
+  const reducedMotion = useReducedMotion();
+  const { state, play, restart } = useGameSession(config, { reducedMotion });
   const snapshot = state.snapshot;
   const resultVisible = state.phase === "ready" && snapshot?.result !== null;
   const interactive =
@@ -54,6 +56,7 @@ export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
                 snapshot={snapshot}
                 interactive={interactive}
                 soundEnabled={soundEnabled}
+                reducedMotion={reducedMotion}
                 onPlay={(squareIndex) => void play(squareIndex)}
               />
               <GameEventOverlay state={state} config={config} />

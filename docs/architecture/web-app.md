@@ -29,11 +29,13 @@ The current app supports:
 * legal-move display, checked move application, and checked pass
 * separate hash-routed opening and game screens
 * a hash-routed settings screen with a persistent sound-effects toggle
+* opening setup draft retention across settings navigation
 * local two-player and human-versus-CPU modes
 * human Black/White selection with automatic CPU turns and automatic passes
 * ten CPU levels backed by the shared opponent profile set
 * live absolute-color disc counts and terminal winner display
 * sequential disc placement/color-change presentation with synthesized Web Audio effects
+* synchronized reduced-motion behavior across presentation, audio, and turn timing
 * runtime loading of the committed default evaluation artifact
 * GitHub Pages builds containing generated WASM and copied evaluation assets
 
@@ -118,6 +120,10 @@ module, inspect pointers, interpret C structs, or calculate engine rule state.
 
 The sound setting is app-level UI state persisted under a browser-local storage
 key. It defaults to enabled and fails open in memory when storage is unavailable.
+The game-flow provider separately owns an in-memory opening setup draft and the
+configuration of an active game. Navigating between the opening and settings
+routes therefore preserves mode, human color, and CPU level without treating
+those unfinished selections as a started game or persisting them across reloads.
 The board compares consecutive snapshots only to identify the newly occupied
 square and changed-color squares for presentation; the Worker snapshot remains
 the source of truth for which discs actually flipped. Short placement and flip
@@ -127,6 +133,12 @@ terminal result, turn orchestration keeps each move snapshot visible through the
 computed end of its staggered color-change sequence.
 After CPU search returns, orchestration also keeps the pre-move snapshot visible
 for 900 ms before revealing and animating the selected move.
+
+An app-level motion-preference provider observes
+`(prefers-reduced-motion: reduce)`. Both board presentation and turn
+orchestration consume that single value. Reduced motion collapses color-change
+and sound staggering to zero and skips the corresponding feedback wait, while
+leaving the deliberate CPU reveal delay and pass notice timing unchanged.
 
 ## Boundary Data
 

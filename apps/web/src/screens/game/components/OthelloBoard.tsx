@@ -18,6 +18,7 @@ interface OthelloBoardProps {
   snapshot: BoardSnapshot | null;
   interactive: boolean;
   soundEnabled: boolean;
+  reducedMotion: boolean;
   onPlay: (squareIndex: number) => void;
 }
 
@@ -25,9 +26,14 @@ export function OthelloBoard({
   snapshot,
   interactive,
   soundEnabled,
+  reducedMotion,
   onPlay,
 }: OthelloBoardProps) {
-  const feedback = useBoardMoveFeedback(snapshot, soundEnabled);
+  const feedback = useBoardMoveFeedback(
+    snapshot,
+    soundEnabled,
+    reducedMotion,
+  );
   const legalMoves = new Set(snapshot?.legalMoves ?? []);
   const colorChanges = new Map(
     feedback?.colorChanges.map((disc) => [disc.squareIndex, disc]) ?? [],

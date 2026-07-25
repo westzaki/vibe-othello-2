@@ -97,4 +97,21 @@ describe("App routing", () => {
       "false",
     );
   });
+
+  it("keeps the game setup draft while visiting sound settings", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("radio", { name: /白・後手/ }));
+    await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    await user.click(
+      await screen.findByRole("button", { name: "オープニングにもどる" }),
+    );
+
+    expect(screen.getByRole("radio", { name: /白・後手/ })).toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: /レベル10 チャレンジ/ }),
+    ).toBeChecked();
+  });
 });

@@ -13,6 +13,28 @@ export type GameConfig =
       difficulty: CpuLevel;
     };
 
+export interface GameSetupDraft {
+  mode: GameConfig["mode"];
+  humanColor: DiscColor;
+  difficulty: CpuLevel;
+}
+
+export const DEFAULT_GAME_SETUP_DRAFT: GameSetupDraft = {
+  mode: "cpu",
+  humanColor: "black",
+  difficulty: 1,
+};
+
+export function gameConfigFromSetupDraft(draft: GameSetupDraft): GameConfig {
+  return draft.mode === "twoPlayers"
+    ? { mode: draft.mode }
+    : {
+        mode: draft.mode,
+        humanColor: draft.humanColor,
+        difficulty: draft.difficulty,
+      };
+}
+
 export interface DiscCounts {
   black: number;
   white: number;

@@ -96,6 +96,18 @@ export function boardMoveFeedbackDurationMs(
     : lastColorChange.delayMs + COLOR_CHANGE_DURATION_MS;
 }
 
+export function collapseBoardMoveFeedbackDelays(
+  feedback: BoardMoveFeedback,
+): BoardMoveFeedback {
+  return {
+    ...feedback,
+    colorChanges: feedback.colorChanges.map((disc) => ({
+      ...disc,
+      delayMs: 0,
+    })),
+  };
+}
+
 function distanceFrom(origin: number, target: number): number {
   const originFile = origin % BOARD_SIZE;
   const originRank = Math.floor(origin / BOARD_SIZE);

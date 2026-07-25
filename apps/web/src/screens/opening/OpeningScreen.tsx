@@ -1,25 +1,35 @@
-import { useState } from "react";
-
 import { DIFFICULTY_PROFILES } from "../../domain/difficultyProfiles";
-import type { CpuLevel, DiscColor, GameConfig } from "../../domain/game";
+import {
+  gameConfigFromSetupDraft,
+  type DiscColor,
+  type GameConfig,
+  type GameSetupDraft,
+} from "../../domain/game";
 import styles from "./OpeningScreen.module.css";
 
 interface OpeningScreenProps {
+  setupDraft: GameSetupDraft;
+  onSetupDraftChange: (draft: GameSetupDraft) => void;
   onStart: (config: GameConfig) => void;
   onOpenSettings: () => void;
 }
 
-type MatchMode = GameConfig["mode"];
-
-export function OpeningScreen({ onStart, onOpenSettings }: OpeningScreenProps) {
-  const [mode, setMode] = useState<MatchMode>("cpu");
-  const [humanColor, setHumanColor] = useState<DiscColor>("black");
-  const [difficulty, setDifficulty] = useState<CpuLevel>(1);
+export function OpeningScreen({
+  setupDraft,
+  onSetupDraftChange,
+  onStart,
+  onOpenSettings,
+}: OpeningScreenProps) {
+  const { mode, humanColor, difficulty } = setupDraft;
   const selectedDifficulty = DIFFICULTY_PROFILES[difficulty - 1];
+
+  function updateSetupDraft(changes: Partial<GameSetupDraft>) {
+    onSetupDraftChange({ ...setupDraft, ...changes });
+  }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onStart(mode === "twoPlayers" ? { mode } : { mode, humanColor, difficulty });
+    onStart(gameConfigFromSetupDraft(setupDraft));
   }
 
   return (
@@ -61,7 +71,7 @@ export function OpeningScreen({ onStart, onOpenSettings }: OpeningScreenProps) {
               name="mode"
               value="twoPlayers"
               checked={mode === "twoPlayers"}
-              onChange={() => setMode("twoPlayers")}
+              onChange={() => updateSetupDraft({ mode: "twoPlayers" })}
               icon="👫"
               label="ふたりで"
               note="1台で交互に対戦"
@@ -70,7 +80,7 @@ export function OpeningScreen({ onStart, onOpenSettings }: OpeningScreenProps) {
               name="mode"
               value="cpu"
               checked={mode === "cpu"}
-              onChange={() => setMode("cpu")}
+              onChange={() => updateSetupDraft({ mode: "cpu" })}
               icon="🤖"
               label="CPUと"
               note="コンピューターと対戦"
@@ -89,13 +99,13 @@ export function OpeningScreen({ onStart, onOpenSettings }: OpeningScreenProps) {
                 <ColorChoice
                   color="black"
                   checked={humanColor === "black"}
-                  onChange={() => setHumanColor("black")}
+                  onChange={() => updateSetupDraft({ humanColor: "black" })}
                   label="黒・先手"
                 />
                 <ColorChoice
                   color="white"
                   checked={humanColor === "white"}
-                  onChange={() => setHumanColor("white")}
+                  onChange={() => updateSetupDraft({ humanColor: "white" })}
                   label="白・後手"
                 />
               </div>
@@ -120,7 +130,9 @@ export function OpeningScreen({ onStart, onOpenSettings }: OpeningScreenProps) {
                       value={option.level}
                       aria-label={`レベル${option.level} ${option.label}`}
                       checked={difficulty === option.level}
-                      onChange={() => setDifficulty(option.level)}
+                      onChange={() =>
+                        updateSetupDraft({ difficulty: option.level })
+                      }
                     />
                     <strong>{option.level}</strong>
                   </label>

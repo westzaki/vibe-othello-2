@@ -49,6 +49,7 @@ describe("OthelloBoard move feedback", () => {
         snapshot={before}
         interactive
         soundEnabled
+        reducedMotion={false}
         onPlay={onPlay}
       />,
     );
@@ -65,6 +66,7 @@ describe("OthelloBoard move feedback", () => {
         snapshot={snapshot(afterCells)}
         interactive={false}
         soundEnabled
+        reducedMotion={false}
         onPlay={onPlay}
       />,
     );
@@ -94,6 +96,7 @@ describe("OthelloBoard move feedback", () => {
         snapshot={before}
         interactive
         soundEnabled={false}
+        reducedMotion={false}
         onPlay={vi.fn()}
       />,
     );
@@ -106,6 +109,7 @@ describe("OthelloBoard move feedback", () => {
         snapshot={snapshot(afterCells)}
         interactive={false}
         soundEnabled={false}
+        reducedMotion={false}
         onPlay={vi.fn()}
       />,
     );
@@ -117,6 +121,37 @@ describe("OthelloBoard move feedback", () => {
     expect(audioMocks.primeGameAudio).not.toHaveBeenCalled();
   });
 
+  it("removes visual and sound staggering when reduced motion is requested", () => {
+    const before = snapshot(initialCells(), [19]);
+    const { container, rerender } = render(
+      <OthelloBoard
+        snapshot={before}
+        interactive
+        soundEnabled
+        reducedMotion
+        onPlay={vi.fn()}
+      />,
+    );
+    const afterCells = initialCells();
+    afterCells[19] = "black";
+    afterCells[27] = "black";
+
+    rerender(
+      <OthelloBoard
+        snapshot={snapshot(afterCells)}
+        interactive={false}
+        soundEnabled
+        reducedMotion
+        onPlay={vi.fn()}
+      />,
+    );
+
+    expect(
+      container.querySelector('[data-disc-animation="color-change"]'),
+    ).toHaveAttribute("data-color-change-delay", "0");
+    expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledWith([0]);
+  });
+
   it("restarts the color-change animation when the same disc changes again", () => {
     const before = snapshot(initialCells(), [19]);
     const { container, rerender } = render(
@@ -124,6 +159,7 @@ describe("OthelloBoard move feedback", () => {
         snapshot={before}
         interactive
         soundEnabled={false}
+        reducedMotion={false}
         onPlay={vi.fn()}
       />,
     );
@@ -135,6 +171,7 @@ describe("OthelloBoard move feedback", () => {
         snapshot={snapshot(afterBlackMove)}
         interactive={false}
         soundEnabled={false}
+        reducedMotion={false}
         onPlay={vi.fn()}
       />,
     );
@@ -149,6 +186,7 @@ describe("OthelloBoard move feedback", () => {
         snapshot={snapshot(afterWhiteMove)}
         interactive={false}
         soundEnabled={false}
+        reducedMotion={false}
         onPlay={vi.fn()}
       />,
     );

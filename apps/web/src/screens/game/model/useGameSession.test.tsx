@@ -1,7 +1,13 @@
+import type { PropsWithChildren } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  ReducedMotionProvider,
+  useReducedMotion,
+} from "../../../app/providers/ReducedMotionProvider";
 import type { GameEngineClient } from "../../../engine/workerClient";
+import { stubReducedMotion } from "../../../test/matchMedia";
 import type { BoardSnapshot } from "../../../workers/protocol";
 import { useGameSession } from "./useGameSession";
 
@@ -18,6 +24,11 @@ function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSna
 }
 
 describe("useGameSession", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it("automatically lets CPU play Black when the human selected White", async () => {
     vi.useFakeTimers();
     try {
@@ -45,7 +56,7 @@ describe("useGameSession", () => {
       const { result } = renderHook(() =>
         useGameSession(
           { mode: "cpu", humanColor: "white", difficulty: 5 },
-          createClient,
+          { createClient },
         ),
       );
 
@@ -81,7 +92,7 @@ describe("useGameSession", () => {
     const createClient = () => client;
 
     const { result } = renderHook(() =>
-      useGameSession({ mode: "twoPlayers" }, createClient),
+      useGameSession({ mode: "twoPlayers" }, { createClient }),
     );
 
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
@@ -120,7 +131,7 @@ describe("useGameSession", () => {
     const { result } = renderHook(() =>
       useGameSession(
         { mode: "cpu", humanColor: "black", difficulty: 5 },
-        createClient,
+        { createClient },
       ),
     );
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
@@ -146,6 +157,51 @@ describe("useGameSession", () => {
     expect(result.current.state.snapshot).toBe(afterCpu);
   });
 
+  it("starts the next CPU turn immediately when reduced motion is requested", async () => {
+    stubReducedMotion(true);
+    const initial = snapshot("black", [19]);
+    initial.cells[27] = "white";
+    initial.cells[28] = "black";
+    const afterHuman = snapshot("white", [18]);
+    afterHuman.cells = [...initial.cells];
+    afterHuman.cells[19] = "black";
+    afterHuman.cells[27] = "black";
+    const cpuMove = vi.fn(() => new Promise<never>(() => undefined));
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <ReducedMotionProvider>{children}</ReducedMotionProvider>
+    );
+    const { result, unmount } = renderHook(
+      () => {
+        const reducedMotion = useReducedMotion();
+        return useGameSession(
+          { mode: "cpu", humanColor: "black", difficulty: 5 },
+          { createClient, reducedMotion },
+        );
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+
+    act(() => {
+      void result.current.play(19);
+    });
+    await act(
+      async () => new Promise((resolve) => window.setTimeout(resolve, 0)),
+    );
+
+    expect(cpuMove).toHaveBeenCalledOnce();
+    unmount();
+  });
+
   it("automatically passes a side that has no legal move", async () => {
     const beforePass = snapshot("black", []);
     const afterPass = snapshot("white", [18]);
@@ -161,7 +217,7 @@ describe("useGameSession", () => {
     const createClient = () => client;
 
     const { result } = renderHook(() =>
-      useGameSession({ mode: "twoPlayers" }, createClient),
+      useGameSession({ mode: "twoPlayers" }, { createClient }),
     );
 
     await waitFor(() =>
@@ -198,7 +254,7 @@ describe("useGameSession", () => {
     const createClient = () => client;
 
     const { result } = renderHook(() =>
-      useGameSession({ mode: "twoPlayers" }, createClient),
+      useGameSession({ mode: "twoPlayers" }, { createClient }),
     );
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
 
