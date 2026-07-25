@@ -45,17 +45,20 @@ bool use_full_search_stack(SearchPreset preset) noexcept {
   return preset == SearchPreset::normal || preset == SearchPreset::hard;
 }
 
-void apply_root_position_policy(board_core::Position position,
-                                search::SearchOptions* options) noexcept {
-  const std::uint8_t root_exact_endgame_empties = options->endgame.root_exact_endgame_empties == 0
-                                                      ? options->endgame.endgame_exact_empties
-                                                      : options->endgame.root_exact_endgame_empties;
+bool uses_root_exact_endgame(board_core::Position position,
+                             const search::SearchOptions& options) noexcept {
+  const std::uint8_t root_exact_endgame_empties = options.endgame.root_exact_endgame_empties == 0
+                                                      ? options.endgame.endgame_exact_empties
+                                                      : options.endgame.root_exact_endgame_empties;
   const std::uint8_t empty_count = static_cast<std::uint8_t>(
       board_core::kSquareCount - std::popcount(board_core::occupied(position)));
-  const bool uses_root_exact_endgame =
-      options->endgame.exact_endgame && options->mode != search::SearchMode::win_loss_draw &&
-      root_exact_endgame_empties != 0 && empty_count <= root_exact_endgame_empties;
-  if (uses_root_exact_endgame) {
+  return options.endgame.exact_endgame && options.mode != search::SearchMode::win_loss_draw &&
+         root_exact_endgame_empties != 0 && empty_count <= root_exact_endgame_empties;
+}
+
+void apply_root_position_policy(board_core::Position position,
+                                search::SearchOptions* options) noexcept {
+  if (uses_root_exact_endgame(position, *options)) {
     options->probcut_options = {};
   }
 }
@@ -210,7 +213,19 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
     return output;
   }
 
+  // Eligibility depends only on the legal candidate count, so resolving the
+  // deterministic draw here cannot observe or change search scores.
+  const std::size_t root_candidate_count = std::max<std::size_t>(
+      1, static_cast<std::size_t>(std::popcount(board_core::legal_moves(position))));
+  const std::size_t eligible_count =
+      eligible_candidate_count(root_candidate_count, config.selection);
+  const std::size_t preselected_index =
+      select_candidate_index(eligible_count, config.selection, random_key);
+  const bool selects_best_move = preselected_index == 0;
   search::SearchOptions options = search_options_for_config(config.search, runtime_identity);
+  if (selects_best_move && !uses_root_exact_endgame(position, options)) {
+    options.reporting.multi_pv = 1;
+  }
   apply_root_position_policy(position, &options);
   output.probcut_enabled = options.probcut_options.use_probcut;
   output.search =
@@ -229,7 +244,7 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
   output.complete_candidate_set = has_complete_candidate_set(position, candidates);
   output.candidate_count = static_cast<std::uint8_t>(
       std::min<std::size_t>(std::numeric_limits<std::uint8_t>::max(), candidates.size()));
-  if (!output.complete_candidate_set) {
+  if (selects_best_move || !output.complete_candidate_set) {
     output.move = output.search.best_move;
     output.selected_rank = 1;
     output.status = MoveStatus::ok;
@@ -237,12 +252,9 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
   }
 
   std::sort(candidates.begin(), candidates.end(), root_move_less);
-  const std::size_t eligible_count = eligible_candidate_count(candidates.size(), config.selection);
-  const std::size_t selected_index =
-      select_candidate_index(eligible_count, config.selection, random_key);
-  const search::RootMoveInfo& selected = candidates[selected_index];
+  const search::RootMoveInfo& selected = candidates[preselected_index];
   output.move = selected.move;
-  output.selected_rank = static_cast<std::uint8_t>(selected_index + 1);
+  output.selected_rank = static_cast<std::uint8_t>(preselected_index + 1);
   output.search.best_move = selected.move;
   output.search.score = selected.score;
   output.search.score_kind = selected.score_kind;

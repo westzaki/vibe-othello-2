@@ -15,6 +15,14 @@ diagnostics. If a stopped search does not report every legal root candidate,
 selection fails closed to the search best move instead of sampling a partial
 list.
 
+The deterministic selection draw is resolved before search because its inputs
+only depend on the legal candidate count, configuration, and caller-owned key.
+When it resolves to rank one, the midgame uses single-PV reporting: search still
+visits every legal root move, but non-best siblings may keep bounds instead of
+being re-searched solely to publish exact scores. A non-best draw retains exact
+all-root reporting. Root exact-endgame solves also retain it so their complete
+solved candidate set remains available for diagnostics.
+
 `data/opponent/difficulty-v1.json` is the shared profile source. The Web app
 loads its labels and engine parameters at build time; the native difficulty
 Arena loads the same file at runtime. React only selects a level. The Worker
@@ -81,6 +89,8 @@ under `docs/experiments/`.
   are invalid because depth zero has no ranked root candidates.
 * Exact root search requires a node or time limit.
 * Move selection only uses a complete legal candidate set.
+* A non-best selection only uses exact all-root scores; a rank-one selection
+  may use bounded sibling reports because siblings cannot be selected.
 * Level configuration changes are made in the shared profile, not duplicated
   in React or the Worker.
 * The coach profile is separate from all playable levels.

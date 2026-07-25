@@ -1,10 +1,14 @@
 #include "vibe_othello/board_core/board.h"
+#include "vibe_othello/board_core/serialization.h"
 #include "vibe_othello/opponent/opponent.h"
 #include "vibe_othello/search/evaluator.h"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
+#include <initializer_list>
+#include <optional>
 
 namespace vibe_othello::opponent {
 namespace {
@@ -16,6 +20,23 @@ public:
                                       std::popcount(position.opponent));
   }
 };
+
+board_core::Position position_after_fixed_choices(std::initializer_list<std::size_t> choices) {
+  board_core::Position position = board_core::initial_position();
+  for (const std::size_t choice : choices) {
+    board_core::Bitboard legal = board_core::legal_moves(position);
+    REQUIRE(legal != 0);
+    std::size_t remaining = choice % static_cast<std::size_t>(std::popcount(legal));
+    while (remaining-- > 0) {
+      legal &= legal - 1;
+    }
+    const board_core::Move move = board_core::make_move(
+        board_core::square_from_index(static_cast<int>(std::countr_zero(legal))));
+    board_core::MoveDelta delta{};
+    REQUIRE(board_core::apply_move(&position, move, &delta));
+  }
+  return position;
+}
 
 Config depth_one_config(SelectionConfig selection) {
   return Config{
@@ -71,6 +92,76 @@ TEST_CASE("best-only opponent policy always publishes rank one", "[opponent]") {
     REQUIRE(result.selected_rank == 1);
     REQUIRE(result.move == result.search.best_move);
   }
+}
+
+TEST_CASE("rank-one opponent draw skips exact sibling re-searches", "[opponent]") {
+  const board_core::Position position =
+      position_after_fixed_choices({3, 2, 1, 0, 2, 3, 0, 1, 2, 0});
+  Config best_only = depth_one_config(SelectionConfig{
+      .best_move_probability_permille = 760,
+      .candidate_rank_limit = 0,
+      .candidate_percent_permille = 1000,
+  });
+  best_only.search.limits.max_depth = 5;
+  best_only.search.preset = SearchPreset::normal;
+
+  DiscDiffEvaluator best_only_evaluator;
+  DiscDiffEvaluator all_roots_evaluator;
+  search::SearchSession best_only_session;
+  search::SearchSession all_roots_session;
+  const MoveResult optimized =
+      choose_move(best_only_session, position, best_only_evaluator, best_only, 0);
+  const search::SearchResult reference = search::search_iterative(
+      all_roots_session, position, all_roots_evaluator, best_only.search.limits,
+      search_options_for_config(best_only.search));
+
+  REQUIRE(optimized.status == MoveStatus::ok);
+  REQUIRE(optimized.selected_rank == 1);
+  REQUIRE(optimized.move == reference.best_move);
+  REQUIRE(optimized.search.score == reference.score);
+  REQUIRE(optimized.search.completed_depth == reference.completed_depth);
+  REQUIRE(optimized.complete_candidate_set);
+  REQUIRE(optimized.candidate_count == reference.root_moves.size());
+  REQUIRE(optimized.search.root_moves.size() == reference.root_moves.size());
+  REQUIRE(std::any_of(optimized.search.root_moves.begin(), optimized.search.root_moves.end(),
+                      [](const search::RootMoveInfo& root_move) {
+                        return root_move.bound != search::BoundType::exact;
+                      }));
+  REQUIRE(std::all_of(reference.root_moves.begin(), reference.root_moves.end(),
+                      [](const search::RootMoveInfo& root_move) {
+                        return root_move.bound == search::BoundType::exact;
+                      }));
+  REQUIRE(optimized.search.nodes < reference.nodes);
+}
+
+TEST_CASE("rank-one opponent exact root retains every solved candidate", "[opponent]") {
+  const std::optional<board_core::Position> parsed = board_core::parse_position(
+      "WWWWWWW./BBBBBW../BBWBWWWW/BBBBBWWB/BWBBWWWB/BBBWB.WW/BBBBBBWW/BBBWWWWW b");
+  REQUIRE(parsed.has_value());
+  const Config config{
+      .search =
+          SearchConfig{
+              .limits = search::SearchLimits{.max_depth = 64, .max_nodes = 100'000},
+              .preset = SearchPreset::normal,
+              .exact_endgame_empties = 4,
+          },
+      .selection = SelectionConfig{},
+  };
+  DiscDiffEvaluator evaluator;
+  search::SearchSession session;
+
+  const MoveResult result = choose_move(session, *parsed, evaluator, config, 0);
+
+  REQUIRE(result.status == MoveStatus::ok);
+  REQUIRE(result.selected_rank == 1);
+  REQUIRE(result.move == result.search.best_move);
+  REQUIRE(result.complete_candidate_set);
+  REQUIRE(result.candidate_count > 1);
+  REQUIRE(result.search.root_moves.size() == result.candidate_count);
+  REQUIRE(std::all_of(result.search.root_moves.begin(), result.search.root_moves.end(),
+                      [](const search::RootMoveInfo& root_move) {
+                        return root_move.exact && root_move.bound == search::BoundType::exact;
+                      }));
 }
 
 TEST_CASE("opponent rejects malformed selection and unbounded search configs", "[opponent]") {
