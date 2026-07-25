@@ -67,6 +67,27 @@ class DifficultyMatrixTest(unittest.TestCase):
         self.assertLess(first["lower"], first["point_estimate"])
         self.assertGreater(first["upper"], first["point_estimate"])
 
+    def test_repeated_seeds_are_clustered_by_opening_identity(self) -> None:
+        reports = [
+            {
+                "payload": {
+                    "opening_pairs": [
+                        {"opening_id": "a", "stronger_score_rate": 0.0},
+                        {"opening_id": "b", "stronger_score_rate": 0.5},
+                    ]
+                }
+            },
+            {
+                "payload": {
+                    "opening_pairs": [
+                        {"opening_id": "a", "stronger_score_rate": 0.5},
+                        {"opening_id": "b", "stronger_score_rate": 1.0},
+                    ]
+                }
+            },
+        ]
+        self.assertEqual(runner.opening_cluster_observations(reports), [0.25, 0.75])
+
     def test_measurement_identity_hashes_every_input(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -111,6 +132,10 @@ class DifficultyMatrixTest(unittest.TestCase):
             )
             self.assertEqual(identity["seeds"], [7, 8])
             self.assertEqual(identity["parallel_jobs"], 2)
+            self.assertEqual(
+                identity["bootstrap"]["method"],
+                "deterministic-cluster-bootstrap-opening-pair-across-seeds",
+            )
             self.assertEqual(len(identity["profile"]["configs"]), 10)
 
 

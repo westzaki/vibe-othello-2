@@ -61,9 +61,10 @@ smaller limit.
 Adjacent runs fail when a stronger level's point estimate is below 0.50 or
 above the 0.75 no-cliff boundary, its paired 95% bootstrap interval leaves the
 wider 0.40-0.85 uncertainty guard band, any game is invalid, or the measured
-repository is dirty. The statistical unit is one color-swapped opening pair at
-one seed. All-pairs runs enforce ordering and validity but do not apply the
-adjacent calibration band to non-adjacent levels.
+repository is dirty. The bootstrap statistical unit is one color-swapped
+opening identity: scores are first averaged across the configured seeds, then
+the opening clusters are resampled. All-pairs runs enforce ordering and
+validity but do not apply the adjacent calibration band to non-adjacent levels.
 
 Output is grouped under `seed-<seed>/`. Every pair report and `matrix.json`
 records the profile checksum and actual configs, artifact manifest and weights

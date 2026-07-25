@@ -67,6 +67,8 @@ A formal adjacent ladder requires at least 32 opening pairs for each of at least
 two unique seeds. Every higher level must have a point estimate in 0.50-0.75,
 zero invalid games, and a paired 95% bootstrap interval contained in the wider
 0.40-0.85 uncertainty guard band. A clean repository revision is required.
+The bootstrap first averages repeated seeds within each color-swapped opening,
+then resamples opening identities as clusters.
 This is a regression guard, not an Elo claim; profile changes still require a
 paired measurement on independently generated openings and a cataloged record
 under `docs/experiments/`.

@@ -214,7 +214,7 @@ def measurement_identity(
         "pairing": "two-games-per-opening-with-colors-swapped",
         "seeds": list(args.seeds),
         "bootstrap": {
-            "method": "deterministic-cluster-bootstrap-seed-opening-pair",
+            "method": "deterministic-cluster-bootstrap-opening-pair-across-seeds",
             "seed": args.bootstrap_seed,
             "iterations": args.bootstrap_iterations,
             "confidence_level": 0.95,
@@ -253,7 +253,7 @@ def bootstrap_interval(
         for _ in range(iterations)
     ]
     return {
-        "method": "deterministic-cluster-bootstrap-seed-opening-pair",
+        "method": "deterministic-cluster-bootstrap-opening-pair-across-seeds",
         "confidence_level": 0.95,
         "point_estimate": statistics.fmean(observations),
         "lower": percentile(estimates, 0.025),
@@ -361,6 +361,21 @@ def serialized_side_stats(totals: dict[str, int]) -> dict[str, Any]:
     }
 
 
+def opening_cluster_observations(reports: list[dict[str, Any]]) -> list[float]:
+    observations_by_opening: dict[str, list[float]] = {}
+    for wrapped in reports:
+        for pair in wrapped["payload"]["opening_pairs"]:
+            observations_by_opening.setdefault(pair["opening_id"], []).append(
+                pair["stronger_score_rate"]
+            )
+    if any(len(scores) != len(reports) for scores in observations_by_opening.values()):
+        raise ValueError("pair reports used different opening identities across seeds")
+    return [
+        statistics.fmean(observations_by_opening[opening_id])
+        for opening_id in sorted(observations_by_opening)
+    ]
+
+
 def aggregate_pair(
     reports: list[dict[str, Any]],
     weaker: int,
@@ -381,7 +396,6 @@ def aggregate_pair(
     stronger_stats = {field: 0 for field in
                       ("moves", "rank_one_moves", "rank_sum", "candidate_sum", "nodes")}
     weaker_stats = dict(stronger_stats)
-    observations: list[float] = []
     seed_reports = []
     openings_per_seed: set[int] = set()
     for wrapped in reports:
@@ -391,7 +405,6 @@ def aggregate_pair(
         add_side_stats(stronger_stats, report["stronger_move_stats"])
         add_side_stats(weaker_stats, report["weaker_move_stats"])
         openings_per_seed.add(report["openings"])
-        observations.extend(pair["stronger_score_rate"] for pair in report["opening_pairs"])
         seed_reports.append({
             "seed": report["seed"],
             "report": wrapped["relative_path"],
@@ -400,6 +413,7 @@ def aggregate_pair(
         })
     if len(openings_per_seed) != 1:
         raise ValueError("pair reports used different opening counts")
+    observations = opening_cluster_observations(reports)
     interval = bootstrap_interval(
         observations,
         bootstrap_seed ^ (stronger << 8) ^ weaker,
