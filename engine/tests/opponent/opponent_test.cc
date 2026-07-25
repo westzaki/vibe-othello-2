@@ -21,6 +21,25 @@ public:
   }
 };
 
+class CornerEvaluator final : public search::Evaluator {
+public:
+  explicit CornerEvaluator(search::Score corner_weight = 100) : corner_weight_(corner_weight) {}
+
+  search::Score evaluate(const board_core::Position& position) const noexcept override {
+    constexpr board_core::Bitboard kCorners = board_core::bit(board_core::square_from_index(0)) |
+                                              board_core::bit(board_core::square_from_index(7)) |
+                                              board_core::bit(board_core::square_from_index(56)) |
+                                              board_core::bit(board_core::square_from_index(63));
+    return static_cast<search::Score>(
+        corner_weight_ * (std::popcount(position.player & kCorners) -
+                          std::popcount(position.opponent & kCorners)) +
+        std::popcount(position.player) - std::popcount(position.opponent));
+  }
+
+private:
+  search::Score corner_weight_;
+};
+
 constexpr search::ProbCutRuntimeIdentityV1 kReviewedProbCutIdentity{
     .evaluator_family = "pattern-v2-endgame-lite",
     .artifact_family = "pattern-v2-egaroucid-lv17-full-value-v1",
@@ -78,11 +97,58 @@ TEST_CASE("opponent selection is deterministic and legal", "[opponent]") {
   REQUIRE(second.status == MoveStatus::ok);
   REQUIRE(first.move == second.move);
   REQUIRE(first.selected_rank == second.selected_rank);
+  REQUIRE(first.selected_rank > 1);
   REQUIRE(first.complete_candidate_set);
   REQUIRE(first.candidate_count == 4);
   REQUIRE(first.move.has_value());
   REQUIRE((board_core::legal_moves(board_core::initial_position()) &
            board_core::bit(first.move->square)) != 0);
+}
+
+TEST_CASE("all play strengths preserve a searched-best corner", "[opponent]") {
+  const std::optional<board_core::Position> position = board_core::parse_position(
+      "......../.....B../...WBBW./...BBB../...WWBW./..W..W../.W....W./........ b");
+  REQUIRE(position.has_value());
+  REQUIRE(std::popcount(board_core::legal_moves(*position)) > 1);
+
+  CornerEvaluator evaluator;
+  search::SearchSession session;
+  const Config config = depth_one_config(SelectionConfig{
+      .best_move_probability_permille = 0,
+      .candidate_rank_limit = 0,
+      .candidate_percent_permille = 1000,
+  });
+  const MoveResult result = choose_move(session, *position, evaluator, config, 0);
+
+  REQUIRE(result.status == MoveStatus::ok);
+  REQUIRE(result.complete_candidate_set);
+  REQUIRE(result.move.has_value());
+  REQUIRE(result.move == result.search.best_move);
+  REQUIRE(result.selected_rank == 1);
+  REQUIRE((result.move->square.index == 0 || result.move->square.index == 7 ||
+           result.move->square.index == 56 || result.move->square.index == 63));
+}
+
+TEST_CASE("best-only strength does not prefer a lower-ranked corner", "[opponent]") {
+  const std::optional<board_core::Position> position = board_core::parse_position(
+      "......../.....B../...WBBW./...BBB../...WWBW./..W..W../.W....W./........ b");
+  REQUIRE(position.has_value());
+
+  CornerEvaluator evaluator{-100};
+  search::SearchSession session;
+  const Config config = depth_one_config(SelectionConfig{
+      .best_move_probability_permille = 1000,
+      .candidate_rank_limit = 1,
+      .candidate_percent_permille = 1000,
+  });
+  const MoveResult result = choose_move(session, *position, evaluator, config, 0);
+
+  REQUIRE(result.status == MoveStatus::ok);
+  REQUIRE(result.move.has_value());
+  REQUIRE(result.move == result.search.best_move);
+  REQUIRE(result.selected_rank == 1);
+  REQUIRE_FALSE((result.move->square.index == 0 || result.move->square.index == 7 ||
+                 result.move->square.index == 56 || result.move->square.index == 63));
 }
 
 TEST_CASE("best-only opponent policy always publishes rank one", "[opponent]") {

@@ -74,9 +74,12 @@ and uses the loaded artifact for CPU moves.
 The browser imports the ten play profiles from
 `data/opponent/difficulty-v1.json`. Every level uses the same bounded depth-5
 analysis and 150 ms safety limit; the engine changes strength by varying how
-often it selects the highest-ranked candidate. This avoids adjacent search-depth
-and latency cliffs. The separate coach analysis profile is not exposed as a
-play level.
+often it selects the highest-ranked candidate. A corner ranked best by that
+analysis is always kept at every level, while other positions retain the
+level-specific choice rate. This avoids conspicuous artificial corner mistakes
+as well as adjacent search-depth and latency cliffs. A lower-ranked corner never
+overrides the analysis, and level 10 remains best-move-only. The separate coach
+analysis profile is not exposed as a play level.
 
 The Worker retains the evaluator-owned search session across sequential CPU
 turns in one game, reusing transposition-table, history, and killer state. A

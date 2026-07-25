@@ -9,11 +9,11 @@ analysis profile in reserve for a future coach.
 ## Ownership
 
 `engine/opponent` owns search-option construction, full-root candidate
-validation, deterministic rank-weighted move selection, and configuration
-validation. It sits above `search` and returns both the chosen move and search
-diagnostics. If a stopped search does not report every legal root candidate,
-selection fails closed to the search best move instead of sampling a partial
-list.
+validation, obvious-corner protection, deterministic rank-weighted move
+selection, and configuration validation. It sits above `search` and returns
+both the chosen move and search diagnostics. If a stopped search does not
+report every legal root candidate, selection fails closed to the search best
+move instead of sampling a partial list.
 
 The deterministic selection draw is resolved before search because its inputs
 only depend on the legal candidate count, configuration, and caller-owned key.
@@ -44,7 +44,11 @@ removes search-depth and latency cliffs from adjacent levels. Strength changes
 through the exact probability of selecting rank one; the remaining choice is
 a deterministic triangular draw over ranks 2 through the last legal root
 candidate. Lower levels therefore make more plausible mistakes without using
-hard-coded bad squares.
+hard-coded bad squares. If the bounded search ranks a corner first, every level
+keeps that move instead of applying difficulty noise. This removes the most
+visible artificial mistake without making lower levels perfect in ordinary
+positions. It never promotes a lower-ranked corner over the search result;
+level 10 continues to select the bounded search's rank-one move.
 
 The rank-one probabilities are non-linear: larger gaps at the beginner end and
 smaller gaps near perfect selection. This compensates for the greater game
@@ -69,6 +73,7 @@ new browser game does not repeat a fixed mistake script.
 pairs by default, and can measure all 45 level pairs with `--all-pairs`.
 Reports include W-D-L, score rate, mean disc difference, selected-rank rate,
 candidate count, node count, invalid games, and per-opening color-swap scores.
+The selected-rank rate includes protected searched-best corners as rank one.
 The pair reports and matrix bind the exact profile content and resolved configs,
 artifact manifest and weights, opening corpus, measurement executable, source
 revision, and complete seed set with SHA-256 identities.
@@ -94,6 +99,7 @@ under `docs/experiments/`.
   are invalid because depth zero has no ranked root candidates.
 * Exact root search requires a node or time limit.
 * Move selection only uses a complete legal candidate set.
+* A searched-best corner is selected at every playable level.
 * A non-best selection only uses exact all-root scores; a rank-one selection
   may use bounded sibling reports only when selective ProbCut cannot run below
   the root at the requested depth.

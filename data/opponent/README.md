@@ -12,4 +12,6 @@ not a playable level.
 Profile changes require adjacent-level paired Arena measurement. Generated
 reports and opening suites remain local-only. The default ladder uses one
 bounded play search across all levels and varies rank-one selection probability
-so adjacent levels do not inherit search-depth cliffs.
+so adjacent levels do not inherit search-depth cliffs. The `obvious-corner-v1`
+policy preserves a corner ranked first by that search at every level, then
+applies the configured rank-weighted selection in other positions.

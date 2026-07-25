@@ -183,8 +183,9 @@ score. Levels change the configured probability of selecting rank one from 100
 through 1000 permille. When rank one is not selected, the engine draws from the
 remaining ranks with descending triangular weights. The probability gaps shrink
 toward level 10 because a single non-best move has more leverage between strong
-players. A fresh game seed plus ply makes choices varied across games and
-reproducible within native measurements.
+players. If rank one is a corner, every level preserves it before applying this
+difficulty noise. A fresh game seed plus ply makes other choices varied across
+games and reproducible within native measurements.
 
 The separate `analysis_profiles.coach` entry has a wider 500,000-node/1500 ms
 hard search. It is reserved for a future coach and is not available as a play
