@@ -43,6 +43,11 @@
   transform: translateY(-1px);
 }
 
+.settingsList {
+  display: grid;
+  gap: 16px;
+}
+
 .settingsCard {
   display: flex;
   gap: 24px;
@@ -81,7 +86,7 @@
   font-weight: 950;
 }
 
-.soundSwitch {
+.settingSwitch {
   display: grid;
   min-width: 80px;
   gap: 4px;
@@ -119,21 +124,21 @@
   transition: transform 200ms cubic-bezier(0.2, 1.5, 0.5, 1);
 }
 
-.soundSwitch strong {
+.settingSwitch strong {
   font-size: 0.68rem;
   letter-spacing: 0.12em;
 }
 
-.soundSwitchOn {
+.settingSwitchOn {
   color: var(--color-mint-dark);
 }
 
-.soundSwitchOn .switchTrack {
+.settingSwitchOn .switchTrack {
   border-color: var(--color-mint-dark);
   background: var(--color-mint);
 }
 
-.soundSwitchOn .switchTrack i {
+.settingSwitchOn .switchTrack i {
   transform: translateX(28px);
 }
 

@@ -78,6 +78,7 @@ describe("GameScreen coach integration", () => {
     useGameSessionMock.mockReturnValue({
       state: { phase: "ready", snapshot, error: null },
       coachState: { phase: "ready", analysis },
+      evaluationState: { phase: "idle" },
       play: vi.fn(),
       restart: vi.fn(),
       askCoach: vi.fn(),
@@ -87,6 +88,7 @@ describe("GameScreen coach integration", () => {
       <GameScreen
         config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: true }}
         soundEnabled
+        evaluationBarVisible
         onExit={vi.fn()}
       />,
     );
@@ -102,6 +104,7 @@ describe("GameScreen coach integration", () => {
     useGameSessionMock.mockReturnValue({
       state: { phase: "ready", snapshot, error: null },
       coachState: { phase: "analyzing" },
+      evaluationState: { phase: "idle" },
       play: vi.fn(),
       restart: vi.fn(),
       askCoach: vi.fn(),
@@ -111,6 +114,7 @@ describe("GameScreen coach integration", () => {
       <GameScreen
         config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: true }}
         soundEnabled
+        evaluationBarVisible
         onExit={vi.fn()}
       />,
     );
@@ -122,6 +126,7 @@ describe("GameScreen coach integration", () => {
     useGameSessionMock.mockReturnValue({
       state: { phase: "ready", snapshot, error: null },
       coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
       play: vi.fn(),
       restart: vi.fn(),
       askCoach: vi.fn(),
@@ -131,6 +136,7 @@ describe("GameScreen coach integration", () => {
       <GameScreen
         config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
         soundEnabled
+        evaluationBarVisible
         onExit={vi.fn()}
       />,
     );

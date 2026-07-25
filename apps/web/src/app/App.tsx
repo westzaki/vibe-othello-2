@@ -6,6 +6,10 @@ import { GameScreen } from "../screens/game/GameScreen";
 import { OpeningScreen } from "../screens/opening/OpeningScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { AppLayout } from "./layouts/AppLayout";
+import {
+  EvaluationBarSettingsProvider,
+  useEvaluationBarSettings,
+} from "./providers/EvaluationBarSettingsProvider";
 import { GameFlowProvider, useGameFlow } from "./providers/GameFlowProvider";
 import { ReducedMotionProvider } from "./providers/ReducedMotionProvider";
 import {
@@ -39,6 +43,8 @@ function OpeningRoute() {
 function SettingsRoute() {
   const navigate = useNavigate();
   const { soundEnabled, setSoundEnabled } = useSoundSettings();
+  const { evaluationBarVisible, setEvaluationBarVisible } =
+    useEvaluationBarSettings();
 
   function handleSoundEnabledChange(enabled: boolean) {
     if (enabled) {
@@ -51,6 +57,8 @@ function SettingsRoute() {
     <SettingsScreen
       soundEnabled={soundEnabled}
       onSoundEnabledChange={handleSoundEnabledChange}
+      evaluationBarVisible={evaluationBarVisible}
+      onEvaluationBarVisibleChange={setEvaluationBarVisible}
       onBack={() => void navigate("/")}
     />
   );
@@ -60,6 +68,7 @@ function GameRoute() {
   const navigate = useNavigate();
   const { activeConfig, leaveGame } = useGameFlow();
   const { soundEnabled } = useSoundSettings();
+  const { evaluationBarVisible } = useEvaluationBarSettings();
 
   if (activeConfig === null) {
     return <Navigate to="/" replace />;
@@ -74,6 +83,7 @@ function GameRoute() {
     <GameScreen
       config={activeConfig}
       soundEnabled={soundEnabled}
+      evaluationBarVisible={evaluationBarVisible}
       onExit={handleExit}
     />
   );
@@ -83,18 +93,20 @@ export default function App() {
   return (
     <HashRouter>
       <ReducedMotionProvider>
-        <SoundSettingsProvider>
-          <GameFlowProvider>
-            <Routes>
-              <Route element={<AppLayout />}>
-                <Route index element={<OpeningRoute />} />
-                <Route path="settings" element={<SettingsRoute />} />
-                <Route path="game" element={<GameRoute />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Route>
-            </Routes>
-          </GameFlowProvider>
-        </SoundSettingsProvider>
+        <EvaluationBarSettingsProvider>
+          <SoundSettingsProvider>
+            <GameFlowProvider>
+              <Routes>
+                <Route element={<AppLayout />}>
+                  <Route index element={<OpeningRoute />} />
+                  <Route path="settings" element={<SettingsRoute />} />
+                  <Route path="game" element={<GameRoute />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
+              </Routes>
+            </GameFlowProvider>
+          </SoundSettingsProvider>
+        </EvaluationBarSettingsProvider>
       </ReducedMotionProvider>
     </HashRouter>
   );

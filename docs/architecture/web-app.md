@@ -28,13 +28,14 @@ The current app supports:
 * initial position and reset
 * legal-move display, checked move application, and checked pass
 * separate hash-routed opening and game screens
-* a hash-routed settings screen with a persistent sound-effects toggle
+* a hash-routed settings screen with persistent sound-effects and position-bar toggles
 * opening setup draft retention across settings navigation
 * local two-player and human-versus-CPU modes
 * human Black/White selection with automatic CPU turns and automatic passes
 * ten CPU levels backed by the shared opponent profile set
 * optional on-demand coach analysis during the human turn in CPU games
 * live absolute-color disc counts and terminal winner display
+* an optional live position bar backed by the default evaluator
 * sequential disc placement/color-change presentation with synthesized Web Audio effects
 * synchronized reduced-motion behavior across presentation, audio, and turn timing
 * runtime loading of the committed default evaluation artifact
@@ -118,10 +119,12 @@ must not be added to the recursive search or board core.
 * `applyPass`
 * `cpuMove`, carrying the selected difficulty
 * `analyzeCoach`
+* `evaluatePosition`
 
 Each request has an id; each response echoes the id and command. Success
 responses carry a `BoardSnapshot` and optionally a CPU move/search summary or
-coach analysis.
+coach analysis. An `evaluatePosition` response instead carries a typed position
+evaluation with its own position key.
 Failure responses carry a user-readable message. `EngineWorkerClient` owns the
 Worker and the pending request map and rejects outstanding requests when the
 Worker fails or is disposed.
@@ -141,8 +144,9 @@ coach option and controls are absent from local two-player games. Disabling the
 option prevents both the controls and coach requests rather than hiding only
 the rendered result.
 
-The sound setting is app-level UI state persisted under a browser-local storage
-key. It defaults to enabled and fails open in memory when storage is unavailable.
+The sound and position-bar settings are app-level UI state persisted under
+browser-local storage keys. Both default to enabled and fail open in memory when
+storage is unavailable.
 The game-flow provider separately owns an in-memory opening setup draft and the
 configuration of an active game. Navigating between the opening and settings
 routes therefore preserves mode, human color, and CPU level without treating
@@ -206,6 +210,27 @@ explanation strings and does not display a heuristic score as a calibrated
 probability. The hook compares the returned position key, not only the side to
 move, before accepting a result.
 
+Position evaluation is intentionally separate from `BoardSnapshot`:
+
+```text
+positionKey
+perspective: black
+value
+kind: heuristic | predictedDiscDiff | exactDiscDiff
+```
+
+The current phase-aware evaluator reports non-terminal values as `heuristic`
+because reviewed early and middle phases can add the hand-written fallback to
+the learned score. Only a future pure disc-difference API may report
+`predictedDiscDiff`. Terminal positions report `exactDiscDiff` from absolute
+disc counts. React accepts a result only when its position key still matches the
+presented board.
+
+The position bar labels heuristic output as a unitless `形勢値` and maps the
+unbounded value through a symmetric arctangent curve. Predicted or exact disc
+differences use the physical `-64...+64` range and receive disc-difference
+wording. Neither route claims calibrated win probability.
+
 ## Evaluation Artifact Flow
 
 `data/eval/` is the committed source of truth. Repo-level CMake integration
@@ -218,7 +243,7 @@ apps/web/public/eval/artifacts/<artifact-id>/manifest.json
 apps/web/public/eval/artifacts/<artifact-id>/weights.bin
 ```
 
-The Worker:
+When CPU play, coach analysis, or the position bar needs evaluation, the Worker:
 
 1. fetches `${BASE_URL}eval/default-artifact.json`
 2. resolves `artifact_manifest` relative to that URL
@@ -226,10 +251,20 @@ The Worker:
 4. fetches manifest text and weight bytes
 5. passes both to `WasmCore.loadEvaluationArtifact()`
 
+Board commands stay on the serialized mutation queue and return snapshots
+without loading the artifact. The separate `evaluatePosition` command captures
+the current immutable position before awaiting artifact loading and runs outside
+that queue, so a pending 9.7 MB weights fetch cannot block local moves. The React
+hook tracks evaluation loading/failure independently from game state and ignores
+stale position keys. When the bar is disabled, no evaluation request is sent.
+CPU search and coach analysis still load the artifact because their requested
+behavior depends on it.
+
 The C++ in-memory loader performs the same runtime compatibility and checksum
-checks as the filesystem loader. Missing or invalid assets fail initialization
-or CPU search visibly; the Worker does not silently substitute static
-evaluation.
+checks as the filesystem loader. Missing or invalid assets fail CPU search or
+coach analysis visibly. A position-bar failure leaves the board ready and
+interactive and renders a non-blocking unavailable state; the Worker does not
+silently substitute static evaluation.
 
 ## Browser Search Policy
 
@@ -328,8 +363,8 @@ smoke are not yet implemented.
 
 ## Current Limitations
 
-The browser app has no dedicated result/settings route, continuous evaluation
-view, persisted board history, evaluator-feature attribution, game review,
+The browser app has no dedicated result route, persisted board history,
+evaluator-feature attribution, game review,
 opening book, hard cancellation, threaded WASM, or browser pthread support. A
 direct or reloaded game route has no persistent position and returns to the
 opening screen. The UI and profiles make no Elo or production-strength claim.
@@ -342,9 +377,9 @@ recursive search, or evaluator hot paths.
 The common `PositionAnalysis` contract is intended as that adapter boundary,
 but the current Worker records only the live position. A future review screen
 must add authoritative per-ply history and request the played move even when it
-is outside the coach's top two. A future continuous advantage view must use a
-separate low-latency profile and normalize side-to-move scores to a fixed color;
-raw search scores must not be labeled as win probability without calibration.
+is outside the coach's top two. A future advantage timeline must retain the typed
+evaluation kind and fixed-color perspective for every ply; raw search scores
+must not be labeled as win probability without calibration.
 
 ## Change Checklist
 

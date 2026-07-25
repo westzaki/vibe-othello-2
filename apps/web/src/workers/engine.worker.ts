@@ -16,9 +16,14 @@ import type {
   CpuMoveResult,
   EngineRequest,
   EngineResponse,
+  PositionEvaluation,
 } from "./protocol";
 import { coachAnalysisFromPosition } from "./analysis/coachAnalysis";
 import { analyzePosition } from "./analysis/positionAnalysis";
+import {
+  exactDiscDifferenceEvaluation,
+  heuristicEvaluationFromRelativeScore,
+} from "./positionEvaluation";
 import { boardSnapshotFromQuery, indexesFromBitboard } from "./snapshot";
 
 type WorkerGlobal = {
@@ -35,7 +40,12 @@ type GeneratedModuleImport =
       default?: EmscriptenModuleFactory;
     };
 
-type DispatchResult = BoardSnapshot | CpuMoveResult | CoachAnalysisResult;
+type PositionEvaluationResult = { evaluation: PositionEvaluation };
+type DispatchResult =
+  | BoardSnapshot
+  | CpuMoveResult
+  | CoachAnalysisResult
+  | PositionEvaluationResult;
 type JsonObject = Record<string, unknown>;
 
 const workerGlobal = self as unknown as WorkerGlobal;
@@ -48,12 +58,26 @@ let gameSeed = newGameSeed();
 let gamePly = 0;
 
 workerGlobal.addEventListener("message", (event) => {
+  if (event.data.command === "evaluatePosition") {
+    void handleRequest(event.data);
+    return;
+  }
   requestQueue = requestQueue.then(() => handleRequest(event.data)).catch(() => undefined);
 });
 
 async function handleRequest(request: EngineRequest): Promise<void> {
   try {
     const result = await dispatchRequest(request);
+    if ("evaluation" in result) {
+      workerGlobal.postMessage({
+        id: request.id,
+        command: request.command,
+        ok: true,
+        evaluation: result.evaluation,
+      });
+      return;
+    }
+
     const snapshot = "snapshot" in result ? result.snapshot : result;
     workerGlobal.postMessage({
       id: request.id,
@@ -89,6 +113,8 @@ async function dispatchRequest(request: EngineRequest): Promise<DispatchResult> 
       return cpuMove(request.difficulty);
     case "analyzeCoach":
       return analyzeCoach();
+    case "evaluatePosition":
+      return evaluatePosition();
   }
 }
 
@@ -221,6 +247,30 @@ async function analyzeCoach(): Promise<CoachAnalysisResult> {
   return {
     snapshot: snapshotFromPosition(engine, position),
     coachAnalysis: coachAnalysisFromPosition(analysis),
+  };
+}
+
+async function evaluatePosition(): Promise<PositionEvaluationResult> {
+  const engine = await getCore();
+  const position = { ...ensureCurrentPosition(engine) };
+  const snapshot = snapshotFromPosition(engine, position);
+
+  if (snapshot.isTerminal) {
+    return {
+      evaluation: exactDiscDifferenceEvaluation(
+        position,
+        snapshot.discCounts.black,
+        snapshot.discCounts.white,
+      ),
+    };
+  }
+
+  const artifact = await getDefaultEvaluationArtifact(engine);
+  return {
+    evaluation: heuristicEvaluationFromRelativeScore(
+      position,
+      artifact.evaluatePosition(position),
+    ),
   };
 }
 
@@ -391,7 +441,10 @@ function requiredStringField(object: JsonObject, fieldName: string, description:
   return value;
 }
 
-function snapshotFromPosition(engine: WasmCore, position: WasmPosition): BoardSnapshot {
+function snapshotFromPosition(
+  engine: WasmCore,
+  position: WasmPosition,
+): BoardSnapshot {
   return boardSnapshotFromQuery(position, engine.queryPosition(position));
 }
 

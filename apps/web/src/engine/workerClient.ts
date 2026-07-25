@@ -6,6 +6,7 @@ import type {
   EngineRequestPayload,
   EngineResponse,
   EngineSuccessResponse,
+  PositionEvaluation,
 } from "../workers/protocol";
 import type { CpuLevel } from "../domain/game";
 
@@ -52,7 +53,7 @@ export class EngineWorkerClient {
 
   async cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult> {
     const response = await this.request({ command: "cpuMove", difficulty });
-    if (response.cpuMove === undefined) {
+    if (response.snapshot === undefined || response.cpuMove === undefined) {
       throw new Error("Engine worker returned a CPU move response without a summary.");
     }
     return {
@@ -63,13 +64,21 @@ export class EngineWorkerClient {
 
   async analyzeCoach(): Promise<CoachAnalysisResult> {
     const response = await this.request({ command: "analyzeCoach" });
-    if (response.coachAnalysis === undefined) {
+    if (response.snapshot === undefined || response.coachAnalysis === undefined) {
       throw new Error("Engine worker returned a coach response without analysis.");
     }
     return {
       snapshot: response.snapshot,
       coachAnalysis: response.coachAnalysis,
     };
+  }
+
+  async evaluatePosition(): Promise<PositionEvaluation> {
+    const response = await this.request({ command: "evaluatePosition" });
+    if (response.evaluation === undefined) {
+      throw new Error("Engine worker returned an evaluation response without a value.");
+    }
+    return response.evaluation;
   }
 
   dispose(): void {
@@ -79,6 +88,9 @@ export class EngineWorkerClient {
 
   private async requestSnapshot(payload: EngineRequestPayload): Promise<BoardSnapshot> {
     const response = await this.request(payload);
+    if (response.snapshot === undefined) {
+      throw new Error("Engine worker returned a board response without a snapshot.");
+    }
     return response.snapshot;
   }
 
@@ -124,6 +136,7 @@ export interface GameEngineClient {
   applyPass(): Promise<BoardSnapshot>;
   cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult>;
   analyzeCoach(): Promise<CoachAnalysisResult>;
+  evaluatePosition(): Promise<PositionEvaluation>;
   dispose(): void;
 }
 
