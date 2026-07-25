@@ -91,6 +91,7 @@ class DifficultyMatrixTest(unittest.TestCase):
                 seeds=(7, 8),
                 bootstrap_seed=9,
                 bootstrap_iterations=1_000,
+                jobs=2,
             )
             profiles = {level: profile(level) for level in range(1, 11)}
             identity = runner.measurement_identity(args, "fixture-profiles", profiles)
@@ -109,6 +110,7 @@ class DifficultyMatrixTest(unittest.TestCase):
                 identity["executable"]["sha256"], hashlib.sha256(b"executable").hexdigest()
             )
             self.assertEqual(identity["seeds"], [7, 8])
+            self.assertEqual(identity["parallel_jobs"], 2)
             self.assertEqual(len(identity["profile"]["configs"]), 10)
 
 

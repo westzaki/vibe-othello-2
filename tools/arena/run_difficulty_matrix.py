@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import random
@@ -65,6 +66,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--bootstrap-iterations", type=positive_integer, default=DEFAULT_BOOTSTRAP_ITERATIONS
     )
+    parser.add_argument("--jobs", type=positive_integer, default=1)
     parser.add_argument("--all-pairs", action="store_true")
     parser.add_argument("--pairs", help="comma-separated weaker:stronger pairs")
     args = parser.parse_args(argv)
@@ -217,6 +219,7 @@ def measurement_identity(
             "iterations": args.bootstrap_iterations,
             "confidence_level": 0.95,
         },
+        "parallel_jobs": args.jobs,
     }
 
 
@@ -484,11 +487,23 @@ def run(argv: list[str] | None = None) -> int:
     reports_by_pair: dict[tuple[int, int], list[dict[str, Any]]] = {
         pair: [] for pair in pairs
     }
-    for seed in args.seeds:
-        for weaker, stronger in pairs:
-            reports_by_pair[(weaker, stronger)].append(
-                run_arena_report(args, identity, profiles, seed, weaker, stronger)
-            )
+    tasks = [
+        (seed, weaker, stronger)
+        for seed in args.seeds
+        for weaker, stronger in pairs
+    ]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
+        future_tasks = {
+            executor.submit(
+                run_arena_report, args, identity, profiles, seed, weaker, stronger
+            ): (seed, weaker, stronger)
+            for seed, weaker, stronger in tasks
+        }
+        completed: dict[tuple[int, int, int], dict[str, Any]] = {}
+        for future in concurrent.futures.as_completed(future_tasks):
+            completed[future_tasks[future]] = future.result()
+    for seed, weaker, stronger in tasks:
+        reports_by_pair[(weaker, stronger)].append(completed[(seed, weaker, stronger)])
 
     aggregates = [
         aggregate_pair(

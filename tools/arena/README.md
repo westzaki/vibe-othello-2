@@ -48,7 +48,8 @@ python3 tools/arena/run_difficulty_matrix.py \
   --artifact-manifest data/eval/artifacts/pattern-v2-egaroucid-lv17-full-value-v1/manifest.json \
   --openings /path/to/independent-openings.txt \
   --output-dir /path/to/local/difficulty-adjacent \
-  --seeds 20260725,20260726
+  --seeds 20260725,20260726 \
+  --jobs 2
 ```
 
 Pass `--all-pairs` to measure all 45 pairings or `--pairs 1:2,5:10` for a
@@ -69,6 +70,9 @@ records the profile checksum and actual configs, artifact manifest and weights
 checksums, opening-corpus checksum, executable checksum, repository revision
 and dirty state, seeds, pairing, and bootstrap settings. The matrix also records
 each pair-report checksum and a deterministic checksum over the report bundle.
+`--jobs` runs independent pair measurements concurrently and is recorded in the
+measurement identity; its default is one so wall-time-sensitive runs remain
+isolated unless the operator explicitly chooses otherwise.
 Formal acceptance evidence remains local-only, but its matrix/report checksums
 and generic `$VIBE_OTHELLO_MEASUREMENTS/...` location must be retained in a
 dated `docs/experiments/` record.
