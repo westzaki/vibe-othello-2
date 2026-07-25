@@ -5,6 +5,7 @@ import type { BoardCell, BoardSnapshot } from "../../../workers/protocol";
 import type { DiscColorChange } from "../model/boardMoveFeedback";
 import { useBoardMoveFeedback } from "../model/useBoardMoveFeedback";
 import styles from "./OthelloBoard.module.css";
+import { coordinateFromSquareIndex } from "../model/gamePresentation";
 
 const BOARD_SIZE = 8;
 const DISPLAY_SQUARES = Array.from({ length: 64 }, (_, displayIndex) => {
@@ -19,6 +20,7 @@ interface OthelloBoardProps {
   interactive: boolean;
   soundEnabled: boolean;
   reducedMotion: boolean;
+  coachCandidates?: readonly { squareIndex: number; rank: 1 | 2 }[];
   onPlay: (squareIndex: number) => void;
 }
 
@@ -27,16 +29,16 @@ export function OthelloBoard({
   interactive,
   soundEnabled,
   reducedMotion,
+  coachCandidates = [],
   onPlay,
 }: OthelloBoardProps) {
-  const feedback = useBoardMoveFeedback(
-    snapshot,
-    soundEnabled,
-    reducedMotion,
-  );
+  const feedback = useBoardMoveFeedback(snapshot, soundEnabled, reducedMotion);
   const legalMoves = new Set(snapshot?.legalMoves ?? []);
   const colorChanges = new Map(
     feedback?.colorChanges.map((disc) => [disc.squareIndex, disc]) ?? [],
+  );
+  const coachRanks = new Map(
+    coachCandidates.map((candidate) => [candidate.squareIndex, candidate.rank]),
   );
 
   return (
@@ -48,6 +50,7 @@ export function OthelloBoard({
             cell={snapshot?.cells[squareIndex] ?? null}
             legal={legalMoves.has(squareIndex)}
             interactive={interactive}
+            coachRank={coachRanks.get(squareIndex) ?? null}
             squareIndex={squareIndex}
             placed={feedback?.placedSquare === squareIndex}
             colorChange={colorChanges.get(squareIndex)}
@@ -64,6 +67,7 @@ interface BoardSquareProps {
   cell: BoardCell;
   legal: boolean;
   interactive: boolean;
+  coachRank: 1 | 2 | null;
   squareIndex: number;
   placed: boolean;
   colorChange: DiscColorChange | undefined;
@@ -75,6 +79,7 @@ function BoardSquare({
   cell,
   legal,
   interactive,
+  coachRank,
   squareIndex,
   placed,
   colorChange,
@@ -84,13 +89,21 @@ function BoardSquare({
   const coordinate = coordinateFromSquareIndex(squareIndex);
   const playable = interactive && legal;
   const cellLabel = cell === "black" ? "黒石" : cell === "white" ? "白石" : "空きマス";
+  const coachLabel =
+    coachRank === 1 ? " コーチの第一候補" : coachRank === 2 ? " コーチの第二候補" : "";
 
   return (
     <button
-      className={`${styles.square} ${playable ? styles.squarePlayable : ""}`}
+      className={`${styles.square} ${playable ? styles.squarePlayable : ""} ${
+        coachRank === 1
+          ? styles.squareCoachPrimary
+          : coachRank === 2
+            ? styles.squareCoachSecondary
+            : ""
+      }`}
       type="button"
       role="gridcell"
-      aria-label={`${coordinate} ${playable ? "置けます" : cellLabel}`}
+      aria-label={`${coordinate} ${playable ? "置けます" : cellLabel}${coachLabel}`}
       disabled={!playable}
       onClick={() => {
         if (soundEnabled) {
@@ -107,7 +120,17 @@ function BoardSquare({
           colorChange={colorChange}
         />
       ) : null}
-      {cell === null && playable ? (
+      {cell === null && coachRank !== null ? (
+        <span
+          className={`${styles.coachMarker} ${
+            coachRank === 1 ? styles.coachMarkerPrimary : styles.coachMarkerSecondary
+          }`}
+          aria-hidden="true"
+        >
+          {coachRank}
+        </span>
+      ) : null}
+      {cell === null && playable && coachRank === null ? (
         <span className={styles.legalMarker} aria-hidden="true">
           <i />
         </span>
@@ -166,12 +189,6 @@ function discRenderKey(
     return `color-change-${colorChange.from}-${colorChange.to}-${colorChange.delayMs}`;
   }
   return placed ? `placed-${cell}` : `static-${cell}`;
-}
-
-function coordinateFromSquareIndex(squareIndex: number): string {
-  const file = String.fromCharCode("a".charCodeAt(0) + (squareIndex % BOARD_SIZE));
-  const rank = Math.floor(squareIndex / BOARD_SIZE) + 1;
-  return `${file}${rank}`;
 }
 
 function discClass(cell: Exclude<BoardCell, null>): string {

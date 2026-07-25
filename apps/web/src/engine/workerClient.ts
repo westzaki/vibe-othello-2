@@ -1,5 +1,6 @@
 import type {
   BoardSnapshot,
+  CoachAnalysisResult,
   CpuMoveResult,
   EngineRequest,
   EngineRequestPayload,
@@ -60,6 +61,17 @@ export class EngineWorkerClient {
     };
   }
 
+  async analyzeCoach(): Promise<CoachAnalysisResult> {
+    const response = await this.request({ command: "analyzeCoach" });
+    if (response.coachAnalysis === undefined) {
+      throw new Error("Engine worker returned a coach response without analysis.");
+    }
+    return {
+      snapshot: response.snapshot,
+      coachAnalysis: response.coachAnalysis,
+    };
+  }
+
   dispose(): void {
     this.rejectAll(new Error("Engine worker client was disposed."));
     this.worker.terminate();
@@ -111,6 +123,7 @@ export interface GameEngineClient {
   applyMove(squareIndex: number): Promise<BoardSnapshot>;
   applyPass(): Promise<BoardSnapshot>;
   cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult>;
+  analyzeCoach(): Promise<CoachAnalysisResult>;
   dispose(): void;
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import type { GameConfig } from "../../../domain/game";
 import {
@@ -6,7 +6,10 @@ import {
   type GameEngineClient,
   type GameEngineClientFactory,
 } from "../../../engine/workerClient";
-import type { BoardSnapshot } from "../../../workers/protocol";
+import type {
+  BoardSnapshot,
+  CoachAnalysis,
+} from "../../../workers/protocol";
 import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import {
   gameSessionReducer,
@@ -30,6 +33,7 @@ export function useGameSession(
   }: GameSessionOptions = {},
 ) {
   const [state, dispatch] = useReducer(gameSessionReducer, initialGameSessionState);
+  const [coachState, setCoachState] = useState<CoachState>({ phase: "idle" });
   const clientRef = useRef<GameEngineClient | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
@@ -38,6 +42,7 @@ export function useGameSession(
   const matchMode = config.mode;
   const humanColor = config.mode === "cpu" ? config.humanColor : null;
   const cpuDifficulty = config.mode === "cpu" ? config.difficulty : 5;
+  const coachEnabled = config.mode === "cpu" && config.coachEnabled;
 
   const isCurrentLifecycle = useCallback(
     (lifecycleId: number) => lifecycleId === lifecycleIdRef.current,
@@ -126,6 +131,7 @@ export function useGameSession(
     clientRef.current = client;
     operationInFlightRef.current = true;
     dispatch({ type: "initialize" });
+    setCoachState({ phase: "idle" });
 
     void client
       .init()
@@ -220,11 +226,72 @@ export function useGameSession(
   );
 
   const restart = useCallback(async () => {
+    setCoachState({ phase: "idle" });
     await runOperation("reset", (client) => client.reset());
   }, [runOperation]);
 
-  return { state, play, restart };
+  const askCoach = useCallback(async () => {
+    const client = clientRef.current;
+    const snapshot = state.snapshot;
+    if (
+      client === null ||
+      operationInFlightRef.current ||
+      matchMode !== "cpu" ||
+      !coachEnabled ||
+      state.phase !== "ready" ||
+      snapshot === null ||
+      snapshot.isTerminal ||
+      !snapshot.hasLegalMove ||
+      snapshot.sideToMove !== humanColor
+    ) {
+      return;
+    }
+
+    const lifecycleId = lifecycleIdRef.current;
+    operationInFlightRef.current = true;
+    setCoachState({ phase: "analyzing" });
+    try {
+      const result = await client.analyzeCoach();
+      if (isCurrentLifecycle(lifecycleId)) {
+        setCoachState(
+          result.coachAnalysis.positionKey === snapshot.positionKey
+            ? { phase: "ready", analysis: result.coachAnalysis }
+            : { phase: "idle" },
+        );
+      }
+    } catch (error) {
+      if (isCurrentLifecycle(lifecycleId)) {
+        setCoachState({ phase: "failed", error: errorMessage(error) });
+      }
+    } finally {
+      if (isCurrentLifecycle(lifecycleId)) {
+        operationInFlightRef.current = false;
+      }
+    }
+  }, [coachEnabled, humanColor, isCurrentLifecycle, matchMode, state]);
+
+  const playWithCoachReset = useCallback(
+    async (squareIndex: number) => {
+      setCoachState({ phase: "idle" });
+      await play(squareIndex);
+    },
+    [play],
+  );
+
+  return {
+    state,
+    coachState,
+    play: playWithCoachReset,
+    restart,
+    askCoach,
+  };
 }
+
+export type CoachState =
+  | { phase: "idle" }
+  | { phase: "analyzing" }
+  | { phase: "ready"; analysis: CoachAnalysis }
+  | { phase: "failed"; error: string };
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "") {

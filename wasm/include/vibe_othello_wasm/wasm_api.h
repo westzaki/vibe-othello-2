@@ -24,6 +24,19 @@
 #define VIBE_OTHELLO_WASM_SEARCH_PRESET_HARD 2u
 
 #define VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED 1u
+#define VIBE_OTHELLO_WASM_SEARCH_RESULT_SCORE_KIND_SHIFT 1u
+#define VIBE_OTHELLO_WASM_SEARCH_RESULT_SCORE_KIND_MASK 6u
+#define VIBE_OTHELLO_WASM_SEARCH_RESULT_BOUND_SHIFT 3u
+#define VIBE_OTHELLO_WASM_SEARCH_RESULT_BOUND_MASK 24u
+
+#define VIBE_OTHELLO_WASM_BOUND_EXACT 0u
+#define VIBE_OTHELLO_WASM_BOUND_LOWER 1u
+#define VIBE_OTHELLO_WASM_BOUND_UPPER 2u
+
+#define VIBE_OTHELLO_WASM_SCORE_UNAVAILABLE 0u
+#define VIBE_OTHELLO_WASM_SCORE_HEURISTIC 1u
+#define VIBE_OTHELLO_WASM_SCORE_EXACT_DISC_DIFF 2u
+#define VIBE_OTHELLO_WASM_SCORE_WIN_LOSS_DRAW 3u
 
 #ifdef __cplusplus
 #define VIBE_OTHELLO_WASM_NOEXCEPT noexcept
@@ -69,6 +82,15 @@ typedef struct vibe_othello_wasm_search_result {
   uint8_t stopped;
   uint8_t exact;
 } vibe_othello_wasm_search_result;
+
+typedef struct vibe_othello_wasm_root_move {
+  int32_t score;
+  uint32_t completed_depth;
+  uint8_t square;
+  uint8_t exact;
+  uint8_t bound;
+  uint8_t score_kind;
+} vibe_othello_wasm_root_move;
 
 uint32_t vibe_othello_wasm_abi_version(void) VIBE_OTHELLO_WASM_NOEXCEPT;
 
@@ -127,6 +149,20 @@ uint32_t vibe_othello_wasm_offsetof_search_result_elapsed_ms(void) VIBE_OTHELLO_
 uint32_t vibe_othello_wasm_offsetof_search_result_stopped(void) VIBE_OTHELLO_WASM_NOEXCEPT;
 
 uint32_t vibe_othello_wasm_offsetof_search_result_exact(void) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+uint32_t vibe_othello_wasm_sizeof_root_move(void) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+uint32_t vibe_othello_wasm_offsetof_root_move_score(void) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+uint32_t vibe_othello_wasm_offsetof_root_move_completed_depth(void) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+uint32_t vibe_othello_wasm_offsetof_root_move_square(void) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+uint32_t vibe_othello_wasm_offsetof_root_move_exact(void) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+uint32_t vibe_othello_wasm_offsetof_root_move_bound(void) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+uint32_t vibe_othello_wasm_offsetof_root_move_score_kind(void) VIBE_OTHELLO_WASM_NOEXCEPT;
 
 uint32_t vibe_othello_wasm_initial_position(vibe_othello_wasm_position* out_position)
     VIBE_OTHELLO_WASM_NOEXCEPT;
@@ -189,6 +225,16 @@ uint32_t vibe_othello_wasm_choose_opponent_move_v1(
     uint32_t candidate_rank_limit, uint32_t candidate_percent_permille, uint32_t random_seed_low,
     uint32_t random_seed_high, uint32_t ply, vibe_othello_wasm_search_result* out_result,
     uint32_t* out_selected_rank, uint32_t* out_candidate_count) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+// Analyze a complete legal root move set and return the strongest candidates
+// in descending score order. The candidate buffer may request up to 64 moves.
+// max_depth must be at least 1 so the completed result contains root moves.
+uint32_t vibe_othello_wasm_analyze_root_moves_v1(
+    uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
+    uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,
+    uint32_t exact_endgame_empties, vibe_othello_wasm_search_result* out_result,
+    vibe_othello_wasm_root_move* out_candidates, uint32_t candidate_capacity,
+    uint32_t* out_candidate_count) VIBE_OTHELLO_WASM_NOEXCEPT;
 
 #ifdef __cplusplus
 } // extern "C"

@@ -7,14 +7,26 @@ import {
 import styles from "../GameScreen.module.css";
 import { modeLabel } from "../model/gamePresentation";
 import type { GameSessionState } from "../model/gameSessionReducer";
+import type { CoachState } from "../model/useGameSession";
+import { CoachPanel } from "./CoachPanel";
 
 interface GameSidePanelProps {
   config: GameConfig;
   state: GameSessionState;
+  coachState: CoachState;
+  canAskCoach: boolean;
+  onAskCoach: () => void;
   onRestart: () => void;
 }
 
-export function GameSidePanel({ config, state, onRestart }: GameSidePanelProps) {
+export function GameSidePanel({
+  config,
+  state,
+  coachState,
+  canAskCoach,
+  onAskCoach,
+  onRestart,
+}: GameSidePanelProps) {
   return (
     <aside className={styles.sidePanel} aria-label="ゲーム情報">
       <div className={styles.panelHeading}>
@@ -49,6 +61,14 @@ export function GameSidePanel({ config, state, onRestart }: GameSidePanelProps) 
         ) : null}
       </dl>
 
+      {config.mode === "cpu" && config.coachEnabled ? (
+        <CoachPanel
+          coachState={coachState}
+          canAskCoach={canAskCoach}
+          onAskCoach={onAskCoach}
+        />
+      ) : null}
+
       <div className={styles.tip}>
         <span aria-hidden="true">💡</span>
         <p>相手の石をはさむと、自分の色にひっくり返せるよ。</p>
@@ -57,7 +77,11 @@ export function GameSidePanel({ config, state, onRestart }: GameSidePanelProps) 
       <button
         className={styles.restartButton}
         type="button"
-        disabled={state.phase === "initializing" || state.phase === "working"}
+        disabled={
+          state.phase === "initializing" ||
+          state.phase === "working" ||
+          coachState.phase === "analyzing"
+        }
         onClick={onRestart}
       >
         <span aria-hidden="true">↻</span>

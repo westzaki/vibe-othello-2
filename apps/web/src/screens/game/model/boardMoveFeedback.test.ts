@@ -11,6 +11,7 @@ import {
 
 function snapshot(cells: BoardCell[]): BoardSnapshot {
   return {
+    positionKey: "black:test",
     cells,
     sideToMove: "black",
     legalMoves: [],

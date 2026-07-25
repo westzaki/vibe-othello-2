@@ -36,6 +36,12 @@ export function passNotice(config: GameConfig, color: DiscColor): {
   };
 }
 
+export function coordinateFromSquareIndex(squareIndex: number): string {
+  const file = String.fromCharCode("a".charCodeAt(0) + (squareIndex % 8));
+  const rank = Math.floor(squareIndex / 8) + 1;
+  return `${file}${rank}`;
+}
+
 export function boardHint(state: GameSessionState, config: GameConfig): string {
   if (state.phase === "failed") {
     return "設定に戻って、もう一度試してみてください";

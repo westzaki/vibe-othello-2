@@ -1,7 +1,7 @@
 import { useReducedMotion } from "../../app/providers/ReducedMotionProvider";
 import { isHumanColor, type GameConfig } from "../../domain/game";
-import { GameSidePanel } from "./components/GameSidePanel";
 import { GameEventOverlay } from "./components/GameEventOverlay";
+import { GameSidePanel } from "./components/GameSidePanel";
 import { GameStatusBanner } from "./components/GameStatusBanner";
 import { OthelloBoard } from "./components/OthelloBoard";
 import { PlayerScoreboard } from "./components/PlayerScoreboard";
@@ -17,15 +17,22 @@ interface GameScreenProps {
 
 export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
   const reducedMotion = useReducedMotion();
-  const { state, play, restart } = useGameSession(config, { reducedMotion });
+  const { state, coachState, play, restart, askCoach } = useGameSession(config, {
+    reducedMotion,
+  });
   const snapshot = state.snapshot;
   const resultVisible = state.phase === "ready" && snapshot?.result !== null;
-  const interactive =
-    state.phase === "ready" &&
+  const humanTurn =
     snapshot !== null &&
     !snapshot.isTerminal &&
     snapshot.hasLegalMove &&
     isHumanColor(config, snapshot.sideToMove);
+  const canAskCoach =
+    config.mode === "cpu" && config.coachEnabled && state.phase === "ready" && humanTurn;
+  const interactive =
+    state.phase === "ready" && humanTurn && coachState.phase !== "analyzing";
+  const coachCandidates =
+    coachState.phase === "ready" ? coachState.analysis.candidates : [];
 
   return (
     <main className={styles.page}>
@@ -57,6 +64,7 @@ export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
                 interactive={interactive}
                 soundEnabled={soundEnabled}
                 reducedMotion={reducedMotion}
+                coachCandidates={coachCandidates}
                 onPlay={(squareIndex) => void play(squareIndex)}
               />
               <GameEventOverlay state={state} config={config} />
@@ -71,6 +79,9 @@ export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
           <GameSidePanel
             config={config}
             state={state}
+            coachState={coachState}
+            canAskCoach={canAskCoach}
+            onAskCoach={() => void askCoach()}
             onRestart={() => void restart()}
           />
         </div>

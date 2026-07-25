@@ -268,6 +268,22 @@ TEST_CASE("WASM adapter exposes robust struct layout introspection", "[wasm]") {
   REQUIRE(search_elapsed_ms < search_stopped);
   REQUIRE(search_stopped < search_exact);
   REQUIRE(search_exact < search_size);
+
+  const uint32_t root_move_size = vibe_othello_wasm_sizeof_root_move();
+  const uint32_t root_move_score = vibe_othello_wasm_offsetof_root_move_score();
+  const uint32_t root_move_completed_depth = vibe_othello_wasm_offsetof_root_move_completed_depth();
+  const uint32_t root_move_square = vibe_othello_wasm_offsetof_root_move_square();
+  const uint32_t root_move_exact = vibe_othello_wasm_offsetof_root_move_exact();
+  const uint32_t root_move_bound = vibe_othello_wasm_offsetof_root_move_bound();
+  const uint32_t root_move_score_kind = vibe_othello_wasm_offsetof_root_move_score_kind();
+
+  REQUIRE(root_move_size >= 12u);
+  REQUIRE(root_move_score < root_move_completed_depth);
+  REQUIRE(root_move_completed_depth < root_move_square);
+  REQUIRE(root_move_square < root_move_exact);
+  REQUIRE(root_move_exact < root_move_bound);
+  REQUIRE(root_move_bound < root_move_score_kind);
+  REQUIRE(root_move_score_kind < root_move_size);
 }
 
 TEST_CASE("WASM adapter initial position matches board core", "[wasm]") {
@@ -708,6 +724,44 @@ TEST_CASE("WASM opponent policy rejects invalid selection config", "[wasm][oppon
   }
 }
 
+TEST_CASE("WASM root analysis returns sorted legal candidates", "[wasm][analysis]") {
+  const std::string manifest_text = read_text_or_fail(committed_manifest_path());
+  const std::vector<std::uint8_t> weights_bytes = read_bytes_or_fail(committed_weights_path());
+  WasmEvalHandle artifact = load_wasm_eval_artifact(manifest_text, weights_bytes);
+  const Position engine_position = vibe_othello::board_core::initial_position();
+  const vibe_othello_wasm_position position = to_wasm_position(engine_position);
+
+  vibe_othello_wasm_search_result result{};
+  std::array<vibe_othello_wasm_root_move, 2> candidates{};
+  std::uint32_t candidate_count = 0;
+  REQUIRE(vibe_othello_wasm_analyze_root_moves_v1(
+              artifact.get(), &position, 2, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_NORMAL, 0,
+              &result, candidates.data(), static_cast<std::uint32_t>(candidates.size()),
+              &candidate_count) == VIBE_OTHELLO_WASM_STATUS_OK);
+
+  REQUIRE(result.status == VIBE_OTHELLO_WASM_STATUS_OK);
+  REQUIRE(result.has_best_move == 1);
+  REQUIRE(candidate_count == 2);
+  REQUIRE(candidates[0].score >= candidates[1].score);
+  REQUIRE(candidates[0].completed_depth == 2);
+  REQUIRE(candidates[1].completed_depth == 2);
+  REQUIRE(candidates[0].bound == VIBE_OTHELLO_WASM_BOUND_EXACT);
+  REQUIRE(candidates[1].bound <= VIBE_OTHELLO_WASM_BOUND_UPPER);
+  REQUIRE(candidates[0].score_kind == VIBE_OTHELLO_WASM_SCORE_HEURISTIC);
+  REQUIRE(candidates[1].score_kind == VIBE_OTHELLO_WASM_SCORE_HEURISTIC);
+  REQUIRE(candidates[0].square == result.best_move_square);
+  REQUIRE(candidates[0].square != candidates[1].square);
+  for (const vibe_othello_wasm_root_move candidate : candidates) {
+    const Move move = vibe_othello::board_core::make_move(
+        vibe_othello::board_core::square_from_index(candidate.square));
+    REQUIRE(is_legal_root_move(engine_position, move));
+  }
+
+  REQUIRE(vibe_othello_wasm_analyze_root_moves_v1(
+              artifact.get(), &position, 2, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_NORMAL, 0,
+              &result, nullptr, 0, &candidate_count) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+}
+
 TEST_CASE("legacy WASM search ABI keeps empty SearchOptions behavior", "[wasm][search]") {
   const std::string manifest_text = read_text_or_fail(committed_manifest_path());
   const std::vector<std::uint8_t> weights_bytes = read_bytes_or_fail(committed_weights_path());
@@ -731,7 +785,11 @@ TEST_CASE("legacy WASM search ABI keeps empty SearchOptions behavior", "[wasm][s
   REQUIRE(result.nodes == direct.nodes);
   REQUIRE(result.stopped == static_cast<uint8_t>(direct.stopped));
   REQUIRE(result.exact == static_cast<uint8_t>(direct.exact));
-  REQUIRE(result.reserved0 == 0);
+  REQUIRE((result.reserved0 & VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED) == 0);
+  REQUIRE(((result.reserved0 & VIBE_OTHELLO_WASM_SEARCH_RESULT_SCORE_KIND_MASK) >>
+           VIBE_OTHELLO_WASM_SEARCH_RESULT_SCORE_KIND_SHIFT) == VIBE_OTHELLO_WASM_SCORE_HEURISTIC);
+  REQUIRE(((result.reserved0 & VIBE_OTHELLO_WASM_SEARCH_RESULT_BOUND_MASK) >>
+           VIBE_OTHELLO_WASM_SEARCH_RESULT_BOUND_SHIFT) == VIBE_OTHELLO_WASM_BOUND_EXACT);
 }
 
 TEST_CASE("normal WASM preset matches native search on a fixed position", "[wasm][search]") {

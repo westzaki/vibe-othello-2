@@ -58,7 +58,12 @@ describe("App routing", () => {
 
     expect(await screen.findByRole("heading", { name: "対戦画面" })).toBeInTheDocument();
     expect(screen.getByTestId("game-config")).toHaveTextContent(
-      JSON.stringify({ mode: "cpu", humanColor: "white", difficulty: 10 }),
+      JSON.stringify({
+        mode: "cpu",
+        humanColor: "white",
+        difficulty: 10,
+        coachEnabled: true,
+      }),
     );
     expect(window.location.hash).toBe("#/game");
 

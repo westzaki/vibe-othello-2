@@ -13,6 +13,7 @@ import { useGameSession } from "./useGameSession";
 
 function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSnapshot {
   return {
+    positionKey: `${sideToMove}:${legalMoves.join(",")}`,
     cells: Array.from({ length: 64 }, () => null),
     sideToMove,
     legalMoves,
@@ -49,13 +50,19 @@ describe("useGameSession", () => {
         applyMove: vi.fn(),
         applyPass: vi.fn(),
         cpuMove,
+        analyzeCoach: vi.fn(),
         dispose: vi.fn(),
       };
       const createClient = () => client;
 
       const { result } = renderHook(() =>
         useGameSession(
-          { mode: "cpu", humanColor: "white", difficulty: 5 },
+          {
+            mode: "cpu",
+            humanColor: "white",
+            difficulty: 5,
+            coachEnabled: true,
+          },
           { createClient },
         ),
       );
@@ -87,6 +94,7 @@ describe("useGameSession", () => {
       applyMove: vi.fn(),
       applyPass: vi.fn(),
       cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -125,12 +133,18 @@ describe("useGameSession", () => {
       applyMove: vi.fn().mockResolvedValue(afterHuman),
       applyPass: vi.fn(),
       cpuMove,
+      analyzeCoach: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
     const { result } = renderHook(() =>
       useGameSession(
-        { mode: "cpu", humanColor: "black", difficulty: 5 },
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: true,
+        },
         { createClient },
       ),
     );
@@ -173,6 +187,7 @@ describe("useGameSession", () => {
       applyMove: vi.fn().mockResolvedValue(afterHuman),
       applyPass: vi.fn(),
       cpuMove,
+      analyzeCoach: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -183,7 +198,12 @@ describe("useGameSession", () => {
       () => {
         const reducedMotion = useReducedMotion();
         return useGameSession(
-          { mode: "cpu", humanColor: "black", difficulty: 5 },
+          {
+            mode: "cpu",
+            humanColor: "black",
+            difficulty: 5,
+            coachEnabled: true,
+          },
           { createClient, reducedMotion },
         );
       },
@@ -229,6 +249,7 @@ describe("useGameSession", () => {
         applyMove,
         applyPass: vi.fn(),
         cpuMove: vi.fn(),
+        analyzeCoach: vi.fn(),
         dispose: vi.fn(),
       };
       const createClient = vi.fn(() => client);
@@ -281,6 +302,170 @@ describe("useGameSession", () => {
     }
   });
 
+  it("requests coach analysis only when asked on the human turn", async () => {
+    const initial = snapshot("black", [19, 26]);
+    const analyzeCoach = vi.fn().mockResolvedValue({
+      snapshot: initial,
+      coachAnalysis: {
+        positionKey: initial.positionKey,
+        perspective: "sideToMove",
+        sideToMove: "black",
+        candidates: [
+          {
+            rank: 1,
+            squareIndex: 19,
+            score: 4,
+            scoreKind: "heuristic",
+            bound: "exact",
+            completedDepth: 5,
+            exact: false,
+            scoreGap: 0,
+            flippedCount: 1,
+            opponentLegalMoveCount: 3,
+            takesCorner: false,
+            allowsOpponentCorner: false,
+            avoidsCornerRisk: false,
+            forcesPass: false,
+            minimizesOpponentMobility: true,
+          },
+        ],
+        search: {
+          score: 4,
+          scoreKind: "heuristic",
+          bound: "exact",
+          completedDepth: 5,
+          nodes: 200n,
+          elapsedMs: 12,
+          stopped: false,
+          exact: false,
+          candidateCount: 2,
+        },
+      },
+    });
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: true,
+        },
+        { createClient },
+      ),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    expect(analyzeCoach).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.askCoach();
+    });
+
+    expect(analyzeCoach).toHaveBeenCalledOnce();
+    expect(result.current.coachState).toMatchObject({
+      phase: "ready",
+      analysis: { sideToMove: "black" },
+    });
+  });
+
+  it("does not request coach analysis when coach mode is off", async () => {
+    const initial = snapshot("black", [19]);
+    const analyzeCoach = vi.fn();
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        },
+        { createClient },
+      ),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    await act(async () => {
+      await result.current.askCoach();
+    });
+
+    expect(analyzeCoach).not.toHaveBeenCalled();
+    expect(result.current.coachState).toEqual({ phase: "idle" });
+  });
+
+  it("discards coach analysis for a different position", async () => {
+    const initial = snapshot("black", [19]);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn().mockResolvedValue({
+        snapshot: initial,
+        coachAnalysis: {
+          positionKey: "black:different-position",
+          perspective: "sideToMove",
+          sideToMove: "black",
+          candidates: [],
+          search: {
+            score: 0,
+            scoreKind: "heuristic",
+            bound: "exact",
+            completedDepth: 1,
+            nodes: 1n,
+            elapsedMs: 1,
+            stopped: false,
+            exact: false,
+            candidateCount: 1,
+          },
+        },
+      }),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: true,
+        },
+        { createClient },
+      ),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    await act(async () => {
+      await result.current.askCoach();
+    });
+
+    expect(result.current.coachState).toEqual({ phase: "idle" });
+  });
+
   it("automatically passes a side that has no legal move", async () => {
     const beforePass = snapshot("black", []);
     const afterPass = snapshot("white", [18]);
@@ -291,6 +476,7 @@ describe("useGameSession", () => {
       applyMove: vi.fn(),
       applyPass,
       cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -328,6 +514,7 @@ describe("useGameSession", () => {
       applyMove: vi.fn(),
       applyPass: vi.fn(),
       cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;

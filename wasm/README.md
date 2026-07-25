@@ -20,6 +20,7 @@ The current adapter exposes:
 * legacy bounded best-move search through the same phase-aware artifact evaluator
 * preset-based bounded best-move search with independent depth/node/time limits
 * deterministic bounded opponent move selection from search and selection config
+* bounded complete-root analysis with score-ranked candidate output
 * ABI layout introspection for the C structs read by JavaScript
 
 The plain JavaScript wrapper lives in `wasm/js/wasmCore.mjs`. It converts the raw
@@ -62,6 +63,15 @@ try {
     123n,
     0,
   );
+  const analysis = artifact.analyzeRootMoves(
+    position,
+    {
+      limits: { maxDepth: 64, maxNodes: 500_000, maxTimeMs: 1500 },
+      preset: "hard",
+      exactEndgameEmpties: 14,
+    },
+    2,
+  );
 } finally {
   artifact.free();
 }
@@ -93,7 +103,9 @@ The speed-gated production schedule tries threshold-directed `7:3` and then
 domains, with a 20% cumulative shallow-search ceiling. `easy`, the legacy API,
 nonmatching artifacts, and other internal exact thresholds remain disabled.
 Search results expose the position-aware effective selection as
-`probcutEnabled`.
+`probcutEnabled`. They also preserve `scoreKind` and `bound`, allowing callers
+to distinguish heuristic, exact-disc-difference, and bounded results before
+applying display or review policy.
 
 `chooseOpponentMove()` forwards policy scalars to `engine/opponent`. The engine
 requires a complete legal root candidate set before sampling and otherwise
@@ -102,6 +114,13 @@ the selected rank reproducible; the adapter does not own named UI levels or
 profile JSON. Unlike the general best-move search methods, opponent search
 requires `maxDepth >= 1`; a node-only or time-only depth-zero request is rejected
 because it cannot produce ranked legal root candidates.
+
+`analyzeRootMoves()` runs the same complete-root search policy without applying
+a move. It returns up to the caller-requested number of candidates in
+descending score order, including each move's completed depth, exact flag, and
+bound. Each candidate also preserves its score kind. Analysis requires
+`maxDepth >= 1`; incomplete root candidate sets fail instead of presenting a
+partial ranking.
 
 Each loaded evaluator owns a WASM-profile search session with an 8 MiB
 transposition-table byte budget. The power-of-two bucket allocator currently

@@ -4,6 +4,7 @@ import type { BoardSnapshot } from "../../../workers/protocol";
 import { gameSessionReducer, initialGameSessionState } from "./gameSessionReducer";
 
 const snapshot: BoardSnapshot = {
+  positionKey: "black:initial",
   cells: Array.from({ length: 64 }, () => null),
   sideToMove: "black",
   legalMoves: [19, 26, 37, 44],
