@@ -3,12 +3,16 @@ import styles from "./SettingsScreen.module.css";
 interface SettingsScreenProps {
   soundEnabled: boolean;
   onSoundEnabledChange: (enabled: boolean) => void;
+  evaluationBarVisible: boolean;
+  onEvaluationBarVisibleChange: (visible: boolean) => void;
   onBack: () => void;
 }
 
 export function SettingsScreen({
   soundEnabled,
   onSoundEnabledChange,
+  evaluationBarVisible,
+  onEvaluationBarVisibleChange,
   onBack,
 }: SettingsScreenProps) {
   return (
@@ -26,28 +30,64 @@ export function SettingsScreen({
         <h1>設定</h1>
       </header>
 
-      <section className={styles.settingsCard} aria-labelledby="sound-setting-title">
-        <div className={styles.settingCopy}>
-          <span className={styles.settingIcon} aria-hidden="true">
-            {soundEnabled ? "♫" : "♪"}
-          </span>
-          <h2 id="sound-setting-title">効果音</h2>
-        </div>
+      <div className={styles.settingsList}>
+        <section className={styles.settingsCard} aria-labelledby="sound-setting-title">
+          <div className={styles.settingCopy}>
+            <span className={styles.settingIcon} aria-hidden="true">
+              {soundEnabled ? "♫" : "♪"}
+            </span>
+            <h2 id="sound-setting-title">効果音</h2>
+          </div>
 
-        <button
-          className={`${styles.soundSwitch} ${soundEnabled ? styles.soundSwitchOn : ""}`}
-          type="button"
-          role="switch"
-          aria-label="効果音"
-          aria-checked={soundEnabled}
-          onClick={() => onSoundEnabledChange(!soundEnabled)}
+          <SettingSwitch
+            label="効果音"
+            enabled={soundEnabled}
+            onChange={onSoundEnabledChange}
+          />
+        </section>
+
+        <section
+          className={styles.settingsCard}
+          aria-labelledby="evaluation-bar-setting-title"
         >
-          <span className={styles.switchTrack} aria-hidden="true">
-            <i />
-          </span>
-          <strong>{soundEnabled ? "ON" : "OFF"}</strong>
-        </button>
-      </section>
+          <div className={styles.settingCopy}>
+            <span className={styles.settingIcon} aria-hidden="true">
+              ◐
+            </span>
+            <h2 id="evaluation-bar-setting-title">形勢バー</h2>
+          </div>
+
+          <SettingSwitch
+            label="形勢バー"
+            enabled={evaluationBarVisible}
+            onChange={onEvaluationBarVisibleChange}
+          />
+        </section>
+      </div>
     </main>
+  );
+}
+
+interface SettingSwitchProps {
+  label: string;
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}
+
+function SettingSwitch({ label, enabled, onChange }: SettingSwitchProps) {
+  return (
+    <button
+      className={`${styles.settingSwitch} ${enabled ? styles.settingSwitchOn : ""}`}
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={enabled}
+      onClick={() => onChange(!enabled)}
+    >
+      <span className={styles.switchTrack} aria-hidden="true">
+        <i />
+      </span>
+      <strong>{enabled ? "ON" : "OFF"}</strong>
+    </button>
   );
 }

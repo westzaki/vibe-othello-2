@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameConfig } from "../domain/game";
+import { EVALUATION_BAR_SETTING_STORAGE_KEY } from "./providers/EvaluationBarSettingsProvider";
 import { SOUND_SETTING_STORAGE_KEY } from "./providers/SoundSettingsProvider";
 import App from "./App";
 
@@ -25,16 +26,21 @@ vi.mock("../screens/game/GameScreen", () => ({
   GameScreen: ({
     config,
     soundEnabled,
+    evaluationBarVisible,
     onExit,
   }: {
     config: GameConfig;
     soundEnabled: boolean;
+    evaluationBarVisible: boolean;
     onExit: () => void;
   }) => (
     <main>
       <h1>対戦画面</h1>
       <output data-testid="game-config">{JSON.stringify(config)}</output>
       <output data-testid="sound-enabled">{String(soundEnabled)}</output>
+      <output data-testid="evaluation-bar-visible">
+        {String(evaluationBarVisible)}
+      </output>
       <button type="button" onClick={onExit}>
         オープニングにもどる
       </button>
@@ -99,6 +105,35 @@ describe("App routing", () => {
 
     expect(await screen.findByRole("switch", { name: "効果音" })).toHaveAttribute(
       "aria-checked",
+      "false",
+    );
+  });
+
+  it("stores the evaluation bar setting and passes it to the game", async () => {
+    const user = userEvent.setup();
+    const firstRender = render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    const evaluationSwitch = await screen.findByRole("switch", {
+      name: "形勢バー",
+    });
+    expect(evaluationSwitch).toHaveAttribute("aria-checked", "true");
+
+    await user.click(evaluationSwitch);
+    expect(evaluationSwitch).toHaveAttribute("aria-checked", "false");
+    expect(
+      window.localStorage.getItem(EVALUATION_BAR_SETTING_STORAGE_KEY),
+    ).toBe("off");
+
+    firstRender.unmount();
+    render(<App />);
+    expect(
+      await screen.findByRole("switch", { name: "形勢バー" }),
+    ).toHaveAttribute("aria-checked", "false");
+
+    await user.click(screen.getByRole("button", { name: "オープニングにもどる" }));
+    await user.click(screen.getByRole("button", { name: "スタート" }));
+    expect(await screen.findByTestId("evaluation-bar-visible")).toHaveTextContent(
       "false",
     );
   });

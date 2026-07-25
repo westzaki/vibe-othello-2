@@ -3,6 +3,7 @@ import { isHumanColor, type GameConfig } from "../../domain/game";
 import { CoachPanel } from "./components/CoachPanel";
 import { GameEventOverlay } from "./components/GameEventOverlay";
 import { GameStatusBanner } from "./components/GameStatusBanner";
+import { EvaluationBar } from "./components/EvaluationBar";
 import { OthelloBoard } from "./components/OthelloBoard";
 import { PlayerScoreboard } from "./components/PlayerScoreboard";
 import styles from "./GameScreen.module.css";
@@ -11,15 +12,34 @@ import { useGameSession } from "./model/useGameSession";
 interface GameScreenProps {
   config: GameConfig;
   soundEnabled: boolean;
+  evaluationBarVisible: boolean;
   onExit: () => void;
 }
 
-export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
+export function GameScreen({
+  config,
+  soundEnabled,
+  evaluationBarVisible,
+  onExit,
+}: GameScreenProps) {
   const reducedMotion = useReducedMotion();
-  const { state, coachState, play, restart, askCoach } = useGameSession(config, {
+  const {
+    state,
+    coachState,
+    evaluationState,
+    play,
+    restart,
+    askCoach,
+  } = useGameSession(config, {
     reducedMotion,
+    evaluationEnabled: evaluationBarVisible,
   });
   const snapshot = state.snapshot;
+  const evaluation =
+    evaluationState.phase === "ready" &&
+    evaluationState.evaluation.positionKey === snapshot?.positionKey
+      ? evaluationState.evaluation
+      : null;
   const resultVisible = state.phase === "ready" && snapshot?.result !== null;
   const humanTurn =
     snapshot !== null &&
@@ -80,6 +100,13 @@ export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
           snapshot={snapshot}
           turnReady={state.phase === "ready"}
         />
+        {evaluationBarVisible ? (
+          <EvaluationBar
+            evaluation={evaluation}
+            loading={evaluationState.phase === "loading"}
+            failed={evaluationState.phase === "failed"}
+          />
+        ) : null}
         <GameStatusBanner state={state} />
 
         <div className={styles.boardStage}>

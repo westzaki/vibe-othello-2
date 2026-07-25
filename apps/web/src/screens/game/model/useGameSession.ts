@@ -9,6 +9,7 @@ import {
 import type {
   BoardSnapshot,
   CoachAnalysis,
+  PositionEvaluation,
 } from "../../../workers/protocol";
 import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import {
@@ -23,6 +24,7 @@ const CPU_MOVE_REVEAL_DELAY_MS = 900;
 interface GameSessionOptions {
   createClient?: GameEngineClientFactory;
   reducedMotion?: boolean;
+  evaluationEnabled?: boolean;
 }
 
 export function useGameSession(
@@ -30,10 +32,14 @@ export function useGameSession(
   {
     createClient = createEngineWorkerClient,
     reducedMotion = false,
+    evaluationEnabled = false,
   }: GameSessionOptions = {},
 ) {
   const [state, dispatch] = useReducer(gameSessionReducer, initialGameSessionState);
   const [coachState, setCoachState] = useState<CoachState>({ phase: "idle" });
+  const [evaluationState, setEvaluationState] = useState<EvaluationState>({
+    phase: "idle",
+  });
   const clientRef = useRef<GameEngineClient | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
@@ -132,6 +138,7 @@ export function useGameSession(
     operationInFlightRef.current = true;
     dispatch({ type: "initialize" });
     setCoachState({ phase: "idle" });
+    setEvaluationState({ phase: "idle" });
 
     void client
       .init()
@@ -156,6 +163,41 @@ export function useGameSession(
       client.dispose();
     };
   }, [createClient, isCurrentLifecycle, settleAutomaticTurns]);
+
+  const positionKey = state.snapshot?.positionKey ?? null;
+  useEffect(() => {
+    const client = clientRef.current;
+    if (!evaluationEnabled || client === null || positionKey === null) {
+      setEvaluationState({ phase: "idle" });
+      return;
+    }
+
+    const lifecycleId = lifecycleIdRef.current;
+    let active = true;
+    setEvaluationState({ phase: "loading", positionKey });
+
+    void client
+      .evaluatePosition()
+      .then((evaluation) => {
+        if (!active || !isCurrentLifecycle(lifecycleId)) {
+          return;
+        }
+        setEvaluationState(
+          evaluation.positionKey === positionKey
+            ? { phase: "ready", evaluation }
+            : { phase: "idle" },
+        );
+      })
+      .catch(() => {
+        if (active && isCurrentLifecycle(lifecycleId)) {
+          setEvaluationState({ phase: "failed", positionKey });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [evaluationEnabled, isCurrentLifecycle, positionKey]);
 
   const runOperation = useCallback(
     async (
@@ -227,6 +269,7 @@ export function useGameSession(
 
   const restart = useCallback(async () => {
     setCoachState({ phase: "idle" });
+    setEvaluationState({ phase: "idle" });
     await runOperation("reset", (client) => client.reset());
   }, [runOperation]);
 
@@ -281,6 +324,7 @@ export function useGameSession(
   return {
     state,
     coachState,
+    evaluationState,
     play: playWithCoachReset,
     restart,
     askCoach,
@@ -292,6 +336,12 @@ export type CoachState =
   | { phase: "analyzing" }
   | { phase: "ready"; analysis: CoachAnalysis }
   | { phase: "failed"; error: string };
+
+export type EvaluationState =
+  | { phase: "idle" }
+  | { phase: "loading"; positionKey: string }
+  | { phase: "ready"; evaluation: PositionEvaluation }
+  | { phase: "failed"; positionKey: string };
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "") {

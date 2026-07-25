@@ -8,7 +8,10 @@ import {
 } from "../../../app/providers/ReducedMotionProvider";
 import type { GameEngineClient } from "../../../engine/workerClient";
 import { stubReducedMotion } from "../../../test/matchMedia";
-import type { BoardSnapshot } from "../../../workers/protocol";
+import type {
+  BoardSnapshot,
+  PositionEvaluation,
+} from "../../../workers/protocol";
 import { useGameSession } from "./useGameSession";
 
 function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSnapshot {
@@ -21,6 +24,18 @@ function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSna
     isTerminal: false,
     discCounts: { black: 2, white: 2 },
     result: null,
+  };
+}
+
+function evaluation(
+  snapshotValue: BoardSnapshot,
+  value: number,
+): PositionEvaluation {
+  return {
+    positionKey: snapshotValue.positionKey,
+    perspective: "black",
+    value,
+    kind: "heuristic",
   };
 }
 
@@ -51,6 +66,7 @@ describe("useGameSession", () => {
         applyPass: vi.fn(),
         cpuMove,
         analyzeCoach: vi.fn(),
+        evaluatePosition: vi.fn(),
         dispose: vi.fn(),
       };
       const createClient = () => client;
@@ -86,25 +102,136 @@ describe("useGameSession", () => {
     }
   });
 
-  it("does not call CPU in a two-player game", async () => {
+  it("keeps the board playable while evaluation is pending", async () => {
     const initial = snapshot("black", [19]);
+    const afterMove = snapshot("white", [18]);
+    const evaluatePosition = vi.fn(() => new Promise<never>(() => undefined));
     const client: GameEngineClient = {
       init: vi.fn().mockResolvedValue(initial),
       reset: vi.fn().mockResolvedValue(initial),
-      applyMove: vi.fn(),
+      applyMove: vi.fn().mockResolvedValue(afterMove),
       applyPass: vi.fn(),
       cpuMove: vi.fn(),
       analyzeCoach: vi.fn(),
+      evaluatePosition,
+      dispose: vi.fn(),
+    };
+    const createClient = vi.fn(() => client);
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        { mode: "twoPlayers" },
+        { createClient, evaluationEnabled: true },
+      ),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    await waitFor(() => expect(evaluatePosition).toHaveBeenCalledOnce());
+    expect(result.current.evaluationState).toMatchObject({ phase: "loading" });
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+
+    expect(client.applyMove).toHaveBeenCalledWith(19);
+    expect(result.current.state).toMatchObject({
+      phase: "ready",
+      snapshot: afterMove,
+    });
+    expect(createClient).toHaveBeenCalledOnce();
+    expect(client.cpuMove).not.toHaveBeenCalled();
+  });
+
+  it("keeps the board playable when evaluation fails", async () => {
+    const initial = snapshot("black", [19]);
+    const afterMove = snapshot("white", [18]);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterMove),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn().mockRejectedValue(new Error("eval unavailable")),
       dispose: vi.fn(),
     };
     const createClient = () => client;
 
     const { result } = renderHook(() =>
-      useGameSession({ mode: "twoPlayers" }, { createClient }),
+      useGameSession(
+        { mode: "twoPlayers" },
+        { createClient, evaluationEnabled: true },
+      ),
     );
 
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-    expect(client.cpuMove).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(result.current.evaluationState).toMatchObject({ phase: "failed" }),
+    );
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+
+    expect(client.applyMove).toHaveBeenCalledWith(19);
+    expect(result.current.state).toMatchObject({
+      phase: "ready",
+      snapshot: afterMove,
+    });
+  });
+
+  it("keeps only the evaluation matching the presented position", async () => {
+    const initial = snapshot("black", [19]);
+    const afterMove = snapshot("white", [18]);
+    let resolveInitialEvaluation!: (value: PositionEvaluation) => void;
+    const evaluatePosition = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<PositionEvaluation>((resolve) => {
+            resolveInitialEvaluation = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(evaluation(afterMove, -6));
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterMove),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        { mode: "twoPlayers" },
+        { createClient, evaluationEnabled: true },
+      ),
+    );
+
+    await waitFor(() => expect(evaluatePosition).toHaveBeenCalledOnce());
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: evaluation(afterMove, -6),
+      }),
+    );
+
+    await act(async () => {
+      resolveInitialEvaluation(evaluation(initial, 20));
+      await Promise.resolve();
+    });
+
+    expect(result.current.evaluationState).toEqual({
+      phase: "ready",
+      evaluation: evaluation(afterMove, -6),
+    });
   });
 
   it("keeps the human move visible until its color-change feedback finishes", async () => {
@@ -134,6 +261,7 @@ describe("useGameSession", () => {
       applyPass: vi.fn(),
       cpuMove,
       analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -188,6 +316,7 @@ describe("useGameSession", () => {
       applyPass: vi.fn(),
       cpuMove,
       analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -250,6 +379,7 @@ describe("useGameSession", () => {
         applyPass: vi.fn(),
         cpuMove: vi.fn(),
         analyzeCoach: vi.fn(),
+        evaluatePosition: vi.fn(),
         dispose: vi.fn(),
       };
       const createClient = vi.fn(() => client);
@@ -349,6 +479,7 @@ describe("useGameSession", () => {
       applyPass: vi.fn(),
       cpuMove: vi.fn(),
       analyzeCoach,
+      evaluatePosition: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -389,6 +520,7 @@ describe("useGameSession", () => {
       applyPass: vi.fn(),
       cpuMove: vi.fn(),
       analyzeCoach,
+      evaluatePosition: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -442,6 +574,7 @@ describe("useGameSession", () => {
           },
         },
       }),
+      evaluatePosition: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -477,6 +610,7 @@ describe("useGameSession", () => {
       applyPass,
       cpuMove: vi.fn(),
       analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;
@@ -515,6 +649,7 @@ describe("useGameSession", () => {
       applyPass: vi.fn(),
       cpuMove: vi.fn(),
       analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(),
       dispose: vi.fn(),
     };
     const createClient = () => client;

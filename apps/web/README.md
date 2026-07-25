@@ -11,10 +11,11 @@ The app has separate opening and game screens connected with hash-based routing
 that works on GitHub Pages. The opening screen supports local two-player games
 and CPU games. CPU games let the human select Black or White and choose one of
 ten gradual levels. A settings screen opened from the opening screen controls
-move sound effects and persists the choice in browser local storage. The UI
-keeps setup, turn, score, and action state in visual controls and removes
-duplicated instructional copy from the main play flow. Setup selections remain
-intact while visiting that settings route. The game screen
+move sound effects and the in-game position-evaluation bar, and persists both
+choices in browser local storage. The UI keeps setup, turn, score, and action
+state in visual controls and removes duplicated instructional copy from the
+main play flow. Setup selections remain intact while visiting that settings
+route. The game screen
 applies checked legal moves, automatically passes when a side has no move,
 automatically plays every CPU turn, animates a placed disc landing and captured
 discs popping into their new color with synchronized synthesized sound effects,
@@ -30,6 +31,14 @@ CPU setup also has a coach-mode switch. When enabled, the human can explicitly
 ask the stronger analysis profile for the best move, a genuinely close second
 candidate when one is comparable, and short factual reasons. Coach controls are
 not shown in local two-player games.
+
+When enabled, the position-evaluation bar loads the same reviewed default
+artifact used by CPU play in a separate request after each board snapshot. Board
+setup and legal moves never wait for that optional request; loading or evaluation
+failure leaves only the bar unavailable. Non-terminal phase-aware output is shown
+as a unitless position value because it can mix learned and hand-written heuristic
+terms. The terminal value is the actual final disc difference. Disabling the
+setting omits position-evaluation requests entirely.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is
@@ -84,7 +93,8 @@ cmake --build build-wasm --target vibe_othello_copy_web_eval_artifact_assets
 The Worker fetches the default pointer from
 `${BASE_URL}eval/default-artifact.json`, resolves the manifest and `weights.bin`
 from that static path, loads the bytes through `WasmCore.loadEvaluationArtifact()`,
-and uses the loaded artifact for CPU moves.
+and uses the loaded artifact for CPU moves and the optional position-evaluation
+bar.
 
 The browser imports the ten play profiles from
 `data/opponent/difficulty-v1.json`. Every level uses the same bounded depth-5

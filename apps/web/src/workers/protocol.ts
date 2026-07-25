@@ -15,6 +15,18 @@ export interface BoardSnapshot {
   result: GameResult | null;
 }
 
+export type PositionEvaluationKind =
+  | "heuristic"
+  | "predictedDiscDiff"
+  | "exactDiscDiff";
+
+export interface PositionEvaluation {
+  positionKey: string;
+  perspective: "black";
+  value: number;
+  kind: PositionEvaluationKind;
+}
+
 export interface SearchSummary {
   score: number;
   scoreKind: SearchScoreKind;
@@ -110,6 +122,9 @@ export type EngineRequestPayload =
     }
   | {
       command: "analyzeCoach";
+    }
+  | {
+      command: "evaluatePosition";
     };
 
 export type EngineCommand = EngineRequestPayload["command"];
@@ -119,9 +134,10 @@ export interface EngineSuccessResponse {
   id: number;
   command: EngineCommand;
   ok: true;
-  snapshot: BoardSnapshot;
+  snapshot?: BoardSnapshot;
   cpuMove?: CpuMoveSummary;
   coachAnalysis?: CoachAnalysis;
+  evaluation?: PositionEvaluation;
 }
 
 export type EngineResponse =
