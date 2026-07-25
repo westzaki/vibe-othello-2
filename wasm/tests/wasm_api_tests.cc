@@ -722,6 +722,17 @@ TEST_CASE("WASM opponent policy selects reproducible legal ranked moves", "[wasm
   REQUIRE(is_legal_root_move(engine_position, vibe_othello::board_core::make_move(
                                                   vibe_othello::board_core::square_from_index(
                                                       static_cast<int>(first.best_move_square)))));
+
+  vibe_othello_wasm_search_result v2_result{};
+  std::uint32_t v2_rank = 0;
+  std::uint32_t v2_candidates = 0;
+  REQUIRE(vibe_othello_wasm_choose_opponent_move_v2(
+              artifact.get(), &position, 1, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 0, 0,
+              1000, VIBE_OTHELLO_WASM_CORNER_PREFERENCE_NONE, 0, 1000, 123, 456, 7, &v2_result,
+              &v2_rank, &v2_candidates) == VIBE_OTHELLO_WASM_STATUS_OK);
+  REQUIRE(v2_result.has_best_move == 1);
+  REQUIRE(v2_rank >= 2);
+  REQUIRE(v2_candidates == 4);
 }
 
 TEST_CASE("WASM opponent policy rejects invalid selection config", "[wasm][opponent]") {
@@ -738,6 +749,21 @@ TEST_CASE("WASM opponent policy rejects invalid selection config", "[wasm][oppon
               1000, 0, 0, 0, &result, &rank,
               &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
   REQUIRE(result.status == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+
+  SECTION("human-style probabilities and mode are validated") {
+    REQUIRE(vibe_othello_wasm_choose_opponent_move_v2(
+                artifact.get(), &position, 1, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 1000,
+                1, 1000, VIBE_OTHELLO_WASM_CORNER_PREFERENCE_PROBABILISTIC + 1, 0, 0, 0, 0, 0,
+                &result, &rank, &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+    REQUIRE(vibe_othello_wasm_choose_opponent_move_v2(
+                artifact.get(), &position, 1, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 1000,
+                1, 1000, VIBE_OTHELLO_WASM_CORNER_PREFERENCE_PROBABILISTIC, 1001, 0, 0, 0, 0,
+                &result, &rank, &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+    REQUIRE(vibe_othello_wasm_choose_opponent_move_v2(
+                artifact.get(), &position, 1, 0, 0, VIBE_OTHELLO_WASM_SEARCH_PRESET_EASY, 0, 1000,
+                1, 1000, VIBE_OTHELLO_WASM_CORNER_PREFERENCE_NONE, 0, 1001, 0, 0, 0, &result, &rank,
+                &candidates) == VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
+  }
 
   SECTION("node-only limits cannot produce ranked root candidates") {
     REQUIRE(vibe_othello_wasm_choose_opponent_move_v1(

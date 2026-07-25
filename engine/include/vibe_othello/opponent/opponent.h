@@ -19,6 +19,12 @@ enum class SearchPreset : std::uint8_t {
   hard,
 };
 
+enum class CornerPreference : std::uint8_t {
+  none,
+  searched_best,
+  probabilistic,
+};
+
 struct SearchConfig {
   search::SearchLimits limits{};
   SearchPreset preset = SearchPreset::easy;
@@ -26,12 +32,20 @@ struct SearchConfig {
 };
 
 struct SelectionConfig {
-  // Exact probability of choosing rank 1 before the non-best weighted draw.
+  // Probability of choosing search rank 1 before the non-best weighted draw.
+  // A resolved corner preference may override this draw.
   std::uint16_t best_move_probability_permille = 1000;
   // Zero means no absolute rank cap.
   std::uint8_t candidate_rank_limit = 1;
   // The top fraction eligible for selection, rounded up. Must be in [1, 1000].
   std::uint16_t candidate_percent_permille = 1000;
+  CornerPreference corner_preference = CornerPreference::none;
+  // Chance of promoting the highest search-ranked legal corner when corner
+  // preference is probabilistic.
+  std::uint16_t corner_preference_permille = 0;
+  // Probability that a non-best draw ranks eligible candidates by immediate
+  // flip count instead of search score.
+  std::uint16_t flip_count_preference_permille = 0;
 
   friend bool operator==(const SelectionConfig&, const SelectionConfig&) = default;
 };
@@ -66,12 +80,13 @@ search_options_for_config(const SearchConfig& config,
                           search::ProbCutRuntimeIdentityV1 runtime_identity = {}) noexcept;
 
 // Analyze every root move at the last completed depth, then choose a move using
-// a deterministic rank-weighted policy. A searched-best corner is always
-// preserved before difficulty noise is applied. When the deterministic
-// selection draw resolves to rank one, bounded sibling reports are used when
-// neither exact endgame nor a reachable selective ProbCut depth requires exact
-// root reports. random_key is caller-owned so browser, native Arena, and tests
-// can reproduce the same choice.
+// the configured deterministic human-style policy. Corner preference is
+// resolved first. A non-best draw then probabilistically uses either search
+// rank or immediate flip count within the search-ranked eligible set. When the
+// result is known to be rank one before search, bounded sibling reports are
+// used when neither exact endgame nor a reachable selective ProbCut depth
+// requires exact root reports. random_key is caller-owned so browser, native
+// Arena, and tests can reproduce the same choice.
 [[nodiscard]] MoveResult choose_move(search::SearchSession& session, board_core::Position position,
                                      const search::Evaluator& evaluator, const Config& config,
                                      std::uint64_t random_key,

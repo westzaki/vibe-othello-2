@@ -38,6 +38,12 @@ const SEARCH_PRESETS = new Map([
   ["hard", 2],
 ]);
 
+const CORNER_PREFERENCES = new Map([
+  ["none", 0],
+  ["searched-best", 1],
+  ["probabilistic", 2],
+]);
+
 function requireFunction(module, name) {
   const fn = module[name];
   if (typeof fn !== "function") {
@@ -110,6 +116,14 @@ function scoreKindFromWire(scoreKind) {
   const value = SCORE_KINDS.get(scoreKind);
   if (value === undefined) {
     throw new Error(`WASM returned invalid score kind: ${scoreKind}`);
+  }
+  return value;
+}
+
+function preferenceToWire(preferences, preference, name) {
+  const value = preferences.get(preference);
+  if (value === undefined) {
+    throw new Error(`invalid ${name}: ${preference}`);
   }
   return value;
 }
@@ -324,9 +338,9 @@ export class WasmCore {
     this.evaluatePositionFn = requireFunction(module, "_vibe_othello_wasm_evaluate_position");
     this.searchBestMoveFn = requireFunction(module, "_vibe_othello_wasm_search_best_move");
     this.searchBestMoveV2Fn = requireFunction(module, "_vibe_othello_wasm_search_best_move_v2");
-    this.chooseOpponentMoveV1Fn = requireFunction(
+    this.chooseOpponentMoveV2Fn = requireFunction(
       module,
-      "_vibe_othello_wasm_choose_opponent_move_v1",
+      "_vibe_othello_wasm_choose_opponent_move_v2",
     );
     this.analyzeRootMovesV1Fn = requireFunction(
       module,
@@ -558,6 +572,19 @@ export class WasmCore {
       "candidatePercentPermille",
       { allowZero: false },
     );
+    const cornerPreference = preferenceToWire(
+      CORNER_PREFERENCES,
+      config.cornerPreference,
+      "corner preference",
+    );
+    const cornerPreferencePermille = toPermille(
+      config.cornerPreferencePermille,
+      "cornerPreferencePermille",
+    );
+    const flipCountPreferencePermille = toPermille(
+      config.flipCountPreferencePermille,
+      "flipCountPreferencePermille",
+    );
     const random = toRandomSeedParts(randomSeed);
     const movePly = toUint32Limit(ply, "ply");
     if (exactEmpties > 60) {
@@ -582,7 +609,7 @@ export class WasmCore {
       selectedRankPtr = this.malloc(4);
       candidateCountPtr = this.malloc(4);
       this.writePosition(positionPtr, position);
-      const status = this.chooseOpponentMoveV1Fn(
+      const status = this.chooseOpponentMoveV2Fn(
         handle,
         positionPtr,
         maxDepth,
@@ -593,6 +620,9 @@ export class WasmCore {
         bestMoveProbabilityPermille,
         candidateRankLimit,
         candidatePercentPermille,
+        cornerPreference,
+        cornerPreferencePermille,
+        flipCountPreferencePermille,
         random.low,
         random.high,
         movePly,

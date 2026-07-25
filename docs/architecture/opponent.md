@@ -9,20 +9,21 @@ analysis profile in reserve for a future coach.
 ## Ownership
 
 `engine/opponent` owns search-option construction, full-root candidate
-validation, obvious-corner protection, deterministic rank-weighted move
-selection, and configuration validation. It sits above `search` and returns
-both the chosen move and search diagnostics. If a stopped search does not
-report every legal root candidate, selection fails closed to the search best
-move instead of sampling a partial list.
+validation, deterministic human-style preference resolution, rank-weighted
+move selection, and configuration validation. It sits above `search` and
+returns both the chosen move and search diagnostics. If a stopped search does
+not report every legal root candidate, selection fails closed to the search
+best move instead of sampling a partial list.
 
-The deterministic selection draw is resolved before search because its inputs
-only depend on the legal candidate count, configuration, and caller-owned key.
-When it resolves to rank one, the midgame uses single-PV reporting: search still
-visits every legal root move, but non-best siblings may keep bounds instead of
-being re-searched solely to publish exact scores. A non-best draw retains exact
-all-root reporting. The fast path is also disabled when normalized ProbCut has
-a calibrated depth reachable below the requested root depth, because a
-selective scout bound may require the full-window root re-search to correct a
+The deterministic best-move, corner-preference, and immediate-flip-preference
+draws are resolved before search because their inputs only depend on the legal
+candidate mask, configuration, and caller-owned key. When the result is known
+to remain rank one, the midgame uses single-PV reporting: search still visits
+every legal root move, but non-best siblings may keep bounds instead of being
+re-searched solely to publish exact scores. A forced corner or non-best draw
+retains exact all-root reporting. The fast path is also disabled when normalized
+ProbCut has a calibrated depth reachable below the requested root depth, because
+a selective scout bound may require the full-window root re-search to correct a
 false cut. A configured profile whose shallow root limit cannot reach any such
 depth remains on the fast path. Root exact-endgame solves retain all-root
 reporting so their complete solved candidate set remains available for
@@ -40,20 +41,26 @@ does not reproduce candidate ranking or random move selection.
 ## Play Ladder
 
 All ten play levels use the same bounded depth-5 analysis. This deliberately
-removes search-depth and latency cliffs from adjacent levels. Strength changes
-through the exact probability of selecting rank one; the remaining choice is
-a deterministic triangular draw over ranks 2 through the last legal root
-candidate. Lower levels therefore make more plausible mistakes without using
-hard-coded bad squares. If the bounded search ranks a corner first, every level
-keeps that move instead of applying difficulty noise. This removes the most
-visible artificial mistake without making lower levels perfect in ordinary
-positions. It never promotes a lower-ranked corner over the search result;
-level 10 continues to select the bounded search's rank-one move.
+removes search-depth and latency cliffs from adjacent levels. Strength and play
+style interpolate through three profile values:
 
-The rank-one probabilities are non-linear: larger gaps at the beginner end and
-smaller gaps near perfect selection. This compensates for the greater game
-impact of a single mistake between strong opponents. Level 10 always chooses
-the best move found by the bounded play search.
+* search-best probability rises from 100 to 1,000 permille;
+* legal-corner promotion falls from 1,000 to 0 permille;
+* immediate-flip preference on non-best draws falls from 1,000 to 0 permille.
+
+If corner promotion resolves and at least one legal corner exists, the engine
+selects the highest search-ranked corner. Otherwise, the search-best draw or a
+descending triangular draw over the eligible non-best ranks applies. When
+immediate-flip preference resolves for a non-best draw, those eligible non-best
+moves are reordered by discs flipped now, with search rank as the stable tie
+breaker. The rank cap and percentile are still defined by search rank, so a
+human-style preference cannot promote an arbitrary move from outside the
+configured eligible set.
+
+Level 1 therefore always takes an available corner and otherwise treats a
+large immediate capture as attractive. Those visible beginner heuristics fade
+level by level while the search-best rate rises. Level 10 has both preferences
+disabled and always chooses the best move found by the bounded play search.
 
 `analysis_profiles.coach` is not a playable level and is not exposed by the
 opening screen. It may be used by a future coaching flow with wider limits;
@@ -73,7 +80,8 @@ new browser game does not repeat a fixed mistake script.
 pairs by default, and can measure all 45 level pairs with `--all-pairs`.
 Reports include W-D-L, score rate, mean disc difference, selected-rank rate,
 candidate count, node count, invalid games, and per-opening color-swap scores.
-The selected-rank rate includes protected searched-best corners as rank one.
+Selected rank always reports the chosen move's original search rank, including
+a promoted lower-ranked corner or a flip-count-preferred non-best move.
 The pair reports and matrix bind the exact profile content and resolved configs,
 artifact manifest and weights, opening corpus, measurement executable, source
 revision, and complete seed set with SHA-256 identities.
@@ -99,7 +107,10 @@ under `docs/experiments/`.
   are invalid because depth zero has no ranked root candidates.
 * Exact root search requires a node or time limit.
 * Move selection only uses a complete legal candidate set.
-* A searched-best corner is selected at every playable level.
+* Level 1 always promotes a legal corner and always applies immediate-flip
+  preference to a non-best draw.
+* Level 10 applies neither human-style preference and always selects search
+  rank one.
 * A non-best selection only uses exact all-root scores; a rank-one selection
   may use bounded sibling reports only when selective ProbCut cannot run below
   the root at the requested depth.

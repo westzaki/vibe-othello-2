@@ -14,6 +14,7 @@ local measurement directories described in the root `README.md`.
 
 | Date or period | Area | Doc | Status | Revision / evidence identity |
 | --- | --- | --- | --- | --- |
+| 2026-07-25 | Opponent difficulty | `opponent-human-priority-2026-07-25.md` | Selected `human-priority-v1`; two 1,152-game adjacent matrices and a 720-game all-pairs matrix were ordered with zero invalid games. | Base Vibe `46f1df3` plus recorded dirty patch; profile, executable, matrix, and bundle SHA-256 values recorded in the note. |
 | 2026-07-25 | Opponent difficulty | `opponent-obvious-corner-2026-07-25.md` | Working-tree verification for `obvious-corner-v1`; every adjacent and sampled all-pairs comparison remained ordered. | Base Vibe `ae45811` plus recorded dirty patch; matrix SHA-256 values recorded in the note. |
 | 2026-07-25 | Opponent difficulty | `opponent-difficulty-2026-07-25.md` | Accepted `family-growth-v1` ten-level play ladder; not an Elo claim. | Vibe `2c4e034`; formal and all-pairs matrix SHA-256 recorded in the note. |
 | 2026-07-25 | External strength | `external-ntest-2026-07-25.md` | Book-off NTest baseline plus latest-main optimization A/B; not an Elo claim. | Vibe `9430dd4` baseline and `a23576a` A/B; raw report SHA-256 values recorded in the note. |

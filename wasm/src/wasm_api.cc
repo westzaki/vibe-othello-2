@@ -790,13 +790,15 @@ uint32_t vibe_othello_wasm_search_best_move_v2(
       out_result);
 }
 
-uint32_t vibe_othello_wasm_choose_opponent_move_v1(
+uint32_t vibe_othello_wasm_choose_opponent_move_v2(
     uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
     uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,
     uint32_t exact_endgame_empties, uint32_t best_move_probability_permille,
-    uint32_t candidate_rank_limit, uint32_t candidate_percent_permille, uint32_t random_seed_low,
-    uint32_t random_seed_high, uint32_t ply, vibe_othello_wasm_search_result* out_result,
-    uint32_t* out_selected_rank, uint32_t* out_candidate_count) noexcept {
+    uint32_t candidate_rank_limit, uint32_t candidate_percent_permille, uint32_t corner_preference,
+    uint32_t corner_preference_permille, uint32_t flip_count_preference_permille,
+    uint32_t random_seed_low, uint32_t random_seed_high, uint32_t ply,
+    vibe_othello_wasm_search_result* out_result, uint32_t* out_selected_rank,
+    uint32_t* out_candidate_count) noexcept {
   if (out_result == nullptr || out_selected_rank == nullptr || out_candidate_count == nullptr) {
     return VIBE_OTHELLO_WASM_STATUS_NULL_POINTER;
   }
@@ -810,7 +812,10 @@ uint32_t vibe_othello_wasm_choose_opponent_move_v1(
   if (!vibe_othello::wasm_adapter::internal::is_valid_search_preset(search_preset) ||
       exact_endgame_empties > 60 || best_move_probability_permille > 1000 ||
       candidate_rank_limit > vibe_othello::board_core::kSquareCount ||
-      candidate_percent_permille == 0 || candidate_percent_permille > 1000 || max_depth == 0 ||
+      candidate_percent_permille == 0 || candidate_percent_permille > 1000 ||
+      corner_preference > VIBE_OTHELLO_WASM_CORNER_PREFERENCE_PROBABILISTIC ||
+      corner_preference_permille > 1000 || flip_count_preference_permille > 1000 ||
+      max_depth == 0 ||
       max_depth > static_cast<uint32_t>(std::numeric_limits<vibe_othello::search::Depth>::max())) {
     *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT);
     return VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT;
@@ -848,6 +853,12 @@ uint32_t vibe_othello_wasm_choose_opponent_move_v1(
                 .candidate_rank_limit = static_cast<std::uint8_t>(candidate_rank_limit),
                 .candidate_percent_permille =
                     static_cast<std::uint16_t>(candidate_percent_permille),
+                .corner_preference =
+                    static_cast<vibe_othello::opponent::CornerPreference>(corner_preference),
+                .corner_preference_permille =
+                    static_cast<std::uint16_t>(corner_preference_permille),
+                .flip_count_preference_permille =
+                    static_cast<std::uint16_t>(flip_count_preference_permille),
             },
     };
     if (!vibe_othello::opponent::is_valid(config)) {
@@ -992,6 +1003,20 @@ uint32_t vibe_othello_wasm_analyze_root_moves_v1(
     *out_candidate_count = 0;
     return VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED;
   }
+}
+
+uint32_t vibe_othello_wasm_choose_opponent_move_v1(
+    uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
+    uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,
+    uint32_t exact_endgame_empties, uint32_t best_move_probability_permille,
+    uint32_t candidate_rank_limit, uint32_t candidate_percent_permille, uint32_t random_seed_low,
+    uint32_t random_seed_high, uint32_t ply, vibe_othello_wasm_search_result* out_result,
+    uint32_t* out_selected_rank, uint32_t* out_candidate_count) noexcept {
+  return vibe_othello_wasm_choose_opponent_move_v2(
+      eval_handle, position, max_depth, max_nodes, max_time_ms, search_preset,
+      exact_endgame_empties, best_move_probability_permille, candidate_rank_limit,
+      candidate_percent_permille, VIBE_OTHELLO_WASM_CORNER_PREFERENCE_SEARCHED_BEST, 0, 0,
+      random_seed_low, random_seed_high, ply, out_result, out_selected_rank, out_candidate_count);
 }
 
 } // extern "C"

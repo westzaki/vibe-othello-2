@@ -23,6 +23,10 @@
 #define VIBE_OTHELLO_WASM_SEARCH_PRESET_NORMAL 1u
 #define VIBE_OTHELLO_WASM_SEARCH_PRESET_HARD 2u
 
+#define VIBE_OTHELLO_WASM_CORNER_PREFERENCE_NONE 0u
+#define VIBE_OTHELLO_WASM_CORNER_PREFERENCE_SEARCHED_BEST 1u
+#define VIBE_OTHELLO_WASM_CORNER_PREFERENCE_PROBABILISTIC 2u
+
 #define VIBE_OTHELLO_WASM_SEARCH_RESULT_FLAG_PROBCUT_ENABLED 1u
 #define VIBE_OTHELLO_WASM_SEARCH_RESULT_SCORE_KIND_SHIFT 1u
 #define VIBE_OTHELLO_WASM_SEARCH_RESULT_SCORE_KIND_MASK 6u
@@ -225,6 +229,19 @@ uint32_t vibe_othello_wasm_choose_opponent_move_v1(
     uint32_t candidate_rank_limit, uint32_t candidate_percent_permille, uint32_t random_seed_low,
     uint32_t random_seed_high, uint32_t ply, vibe_othello_wasm_search_result* out_result,
     uint32_t* out_selected_rank, uint32_t* out_candidate_count) VIBE_OTHELLO_WASM_NOEXCEPT;
+
+// Extends opponent policy v1 with explicit human-style move preferences. The
+// v1 entry point remains compatible and uses searched-best corner protection
+// plus search-rank ordering for non-best moves.
+uint32_t vibe_othello_wasm_choose_opponent_move_v2(
+    uintptr_t eval_handle, const vibe_othello_wasm_position* position, uint32_t max_depth,
+    uint32_t max_nodes, uint32_t max_time_ms, uint32_t search_preset,
+    uint32_t exact_endgame_empties, uint32_t best_move_probability_permille,
+    uint32_t candidate_rank_limit, uint32_t candidate_percent_permille, uint32_t corner_preference,
+    uint32_t corner_preference_permille, uint32_t flip_count_preference_permille,
+    uint32_t random_seed_low, uint32_t random_seed_high, uint32_t ply,
+    vibe_othello_wasm_search_result* out_result, uint32_t* out_selected_rank,
+    uint32_t* out_candidate_count) VIBE_OTHELLO_WASM_NOEXCEPT;
 
 // Analyze a complete legal root move set and return the strongest candidates
 // in descending score order. The candidate buffer may request up to 64 moves.

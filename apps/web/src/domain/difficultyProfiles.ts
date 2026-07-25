@@ -2,6 +2,7 @@ import rawProfileSet from "../../../../data/opponent/difficulty-v1.json";
 
 import type {
   WasmAnalysisConfig,
+  WasmCornerPreference,
   WasmOpponentConfig,
   WasmSearchPreset,
 } from "@vibe-othello/wasm-core";
@@ -84,6 +85,19 @@ function parseEngineConfig(value: unknown, description: string): WasmOpponentCon
       1,
       1000,
     ),
+    cornerPreference: requiredCornerPreference(config, "corner_preference"),
+    cornerPreferencePermille: requiredInteger(
+      config,
+      "corner_preference_permille",
+      0,
+      1000,
+    ),
+    flipCountPreferencePermille: requiredInteger(
+      config,
+      "flip_count_preference_permille",
+      0,
+      1000,
+    ),
   };
 }
 
@@ -132,4 +146,15 @@ function requiredInteger(object: JsonObject, field: string, minimum: number, max
 
 function isSearchPreset(value: string): value is WasmSearchPreset {
   return value === "easy" || value === "normal" || value === "hard";
+}
+
+function requiredCornerPreference(
+  object: JsonObject,
+  field: string,
+): WasmCornerPreference {
+  const value = requiredString(object, field);
+  if (value !== "none" && value !== "searched-best" && value !== "probabilistic") {
+    throw new Error(`${field} has an invalid corner preference.`);
+  }
+  return value;
 }

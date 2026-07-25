@@ -249,13 +249,15 @@ exact-score root solve: disabled
 ```
 
 The engine analyzes every legal root move and sorts the completed candidates by
-score. Levels change the configured probability of selecting rank one from 100
-through 1000 permille. When rank one is not selected, the engine draws from the
-remaining ranks with descending triangular weights. The probability gaps shrink
-toward level 10 because a single non-best move has more leverage between strong
-players. If rank one is a corner, every level preserves it before applying this
-difficulty noise. A fresh game seed plus ply makes other choices varied across
-games and reproducible within native measurements.
+score. Levels raise the configured probability of selecting rank one from 100
+through 1,000 permille. At the same time, the chance of promoting a legal corner
+falls from 1,000 to 0 permille, and the chance of ranking non-best candidates by
+immediate flips falls from 1,000 to 0 permille. When neither preference changes
+the choice, non-best candidates use descending triangular weights by search
+rank. Level 1 is therefore corner-first and greedily values visible captures;
+level 10 always uses search rank one. A fresh game seed plus ply makes
+probabilistic choices varied across games and reproducible within native
+measurements.
 
 The separate `analysis_profiles.coach` entry has a wider 500,000-node/1500 ms
 hard search. It powers an explicit coach-button request and is not available as

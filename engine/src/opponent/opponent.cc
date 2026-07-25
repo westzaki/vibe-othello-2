@@ -102,6 +102,21 @@ bool is_corner(board_core::Move move) noexcept {
   return index == 0 || index == 7 || index == 56 || index == 63;
 }
 
+bool has_legal_corner(board_core::Position position) noexcept {
+  constexpr board_core::Bitboard kCorners = UINT64_C(0x8100000000000081);
+  return (board_core::legal_moves(position) & kCorners) != 0;
+}
+
+bool is_valid(CornerPreference preference) noexcept {
+  switch (preference) {
+  case CornerPreference::none:
+  case CornerPreference::searched_best:
+  case CornerPreference::probabilistic:
+    return true;
+  }
+  return false;
+}
+
 std::size_t eligible_candidate_count(std::size_t candidate_count,
                                      SelectionConfig selection) noexcept {
   const std::size_t percentile_count = std::max<std::size_t>(
@@ -185,7 +200,10 @@ bool is_valid(const Config& config) noexcept {
   const SelectionConfig& selection = config.selection;
   return selection.best_move_probability_permille <= 1000 &&
          selection.candidate_rank_limit <= board_core::kSquareCount &&
-         selection.candidate_percent_permille >= 1 && selection.candidate_percent_permille <= 1000;
+         selection.candidate_percent_permille >= 1 &&
+         selection.candidate_percent_permille <= 1000 && is_valid(selection.corner_preference) &&
+         selection.corner_preference_permille <= 1000 &&
+         selection.flip_count_preference_permille <= 1000;
 }
 
 search::SearchOptions
@@ -242,7 +260,8 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
   }
 
   // Eligibility depends only on the legal candidate count, so resolving the
-  // deterministic draw here cannot observe or change search scores.
+  // deterministic draw here cannot observe or change search scores. A forced
+  // corner can also be detected from the legal mask before search.
   const std::size_t root_candidate_count = std::max<std::size_t>(
       1, static_cast<std::size_t>(std::popcount(board_core::legal_moves(position))));
   const std::size_t eligible_count =
@@ -250,6 +269,15 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
   const std::size_t preselected_index =
       select_candidate_index(eligible_count, config.selection, random_key);
   const bool selects_best_move = preselected_index == 0;
+  SplitMix64 corner_random{random_key ^ UINT64_C(0xa0761d6478bd642f)};
+  const bool prefers_corner =
+      corner_random.bounded(1000) < config.selection.corner_preference_permille;
+  SplitMix64 preference_random{random_key ^ UINT64_C(0xd1b54a32d192ed03)};
+  const bool prefers_flip_count =
+      preference_random.bounded(1000) < config.selection.flip_count_preference_permille;
+  const bool forces_corner =
+      config.selection.corner_preference == CornerPreference::probabilistic && prefers_corner &&
+      has_legal_corner(position);
   search::SearchOptions options = search_options_for_config(config.search, runtime_identity);
   const bool root_exact_endgame = uses_root_exact_endgame(position, options);
   apply_root_position_policy(position, &options);
@@ -257,7 +285,7 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
       search::resolve_probcut_configuration(options.probcut_options);
   const bool probcut_may_run =
       probcut_may_run_below_root(config.search.limits, probcut_configuration);
-  if (selects_best_move && !root_exact_endgame && !probcut_may_run) {
+  if (selects_best_move && !forces_corner && !root_exact_endgame && !probcut_may_run) {
     options.reporting.multi_pv = 1;
   }
   output.probcut_enabled = probcut_configuration.enabled();
@@ -277,9 +305,17 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
   output.complete_candidate_set = has_complete_candidate_set(position, candidates);
   output.candidate_count = static_cast<std::uint8_t>(
       std::min<std::size_t>(std::numeric_limits<std::uint8_t>::max(), candidates.size()));
-  // A searched-best corner is an obvious tactical opportunity at every play
-  // level. Preserve it instead of applying artificial difficulty noise.
-  if (selects_best_move || !output.complete_candidate_set || is_corner(*output.search.best_move)) {
+  if (!output.complete_candidate_set) {
+    output.move = output.search.best_move;
+    output.selected_rank = 1;
+    output.status = MoveStatus::ok;
+    return output;
+  }
+
+  // Single-PV reporting can leave bounded sibling scores that are not safe to
+  // sort as exact candidates. When no corner override resolved, retain the
+  // search-owned best move directly.
+  if (selects_best_move && !forces_corner) {
     output.move = output.search.best_move;
     output.selected_rank = 1;
     output.status = MoveStatus::ok;
@@ -287,9 +323,46 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
   }
 
   std::sort(candidates.begin(), candidates.end(), root_move_less);
-  const search::RootMoveInfo& selected = candidates[preselected_index];
+  std::size_t selected_index = 0;
+  bool selected_corner = false;
+  if (forces_corner) {
+    const auto eligible_end = candidates.begin() + static_cast<std::ptrdiff_t>(eligible_count);
+    const auto corner = std::find_if(candidates.begin(), eligible_end, [](const auto& candidate) {
+      return is_corner(candidate.move);
+    });
+    if (corner != eligible_end) {
+      selected_index = static_cast<std::size_t>(std::distance(candidates.begin(), corner));
+      selected_corner = true;
+    } else if (!selects_best_move) {
+      selected_index = preselected_index;
+    }
+  } else if (config.selection.corner_preference == CornerPreference::searched_best &&
+             is_corner(candidates.front().move)) {
+    selected_index = 0;
+  } else if (!selects_best_move) {
+    selected_index = preselected_index;
+  }
+
+  if (!selected_corner && selected_index != 0 && prefers_flip_count) {
+    std::vector<std::size_t> preference_order;
+    preference_order.reserve(eligible_count - 1);
+    for (std::size_t index = 1; index < eligible_count; ++index) {
+      preference_order.push_back(index);
+    }
+    std::stable_sort(
+        preference_order.begin(), preference_order.end(), [&](std::size_t left, std::size_t right) {
+          const int left_flips =
+              std::popcount(board_core::flips_for_move(position, candidates[left].move.square));
+          const int right_flips =
+              std::popcount(board_core::flips_for_move(position, candidates[right].move.square));
+          return left_flips > right_flips;
+        });
+    selected_index = preference_order[preselected_index - 1];
+  }
+
+  const search::RootMoveInfo& selected = candidates[selected_index];
   output.move = selected.move;
-  output.selected_rank = static_cast<std::uint8_t>(preselected_index + 1);
+  output.selected_rank = static_cast<std::uint8_t>(selected_index + 1);
   output.search.best_move = selected.move;
   output.search.score = selected.score;
   output.search.score_kind = selected.score_kind;
