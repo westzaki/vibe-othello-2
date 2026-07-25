@@ -207,6 +207,11 @@ def assert_report(report: dict[str, object]) -> None:
     ) is not True:
         raise AssertionError(f"v4 paired sanity failed: {paired_sanity!r}")
     telemetry = report["telemetry"]
+    if any(
+        telemetry[role]["overall"].get("emergency_move_calls") != 0
+        for role in ("candidate", "baseline")
+    ):
+        raise AssertionError(f"fixed-depth run unexpectedly used emergency moves: {telemetry!r}")
     endgame_fields = (
         "endgame_nodes",
         "endgame_last_flip_solved",
@@ -305,7 +310,13 @@ def assert_report(report: dict[str, object]) -> None:
                 f"per-search ProbCut telemetry lacks {field}: {first_search['probcut']!r}"
             )
     gate = report["strength_gate"]
-    if gate != {"eligible": True, "minimum_opening_pairs": 1, "reasons": []}:
+    if gate != {
+        "eligible": True,
+        "minimum_opening_pairs": 1,
+        "candidate_emergency_move_calls": 0,
+        "baseline_emergency_move_calls": 0,
+        "reasons": [],
+    }:
         raise AssertionError(f"valid smoke run was not gate eligible: {gate!r}")
     repository = report["inputs"].get("repository")
     if not isinstance(repository, dict) or "configure_time_dirty" not in repository:
@@ -537,10 +548,41 @@ def assert_explicit_limit_modes(exe: str, temp_dir: Path) -> None:
         if mode == "nodes":
             gate = report["strength_gate"]
             paired = report["results"]["paired_score"]
-            if gate["eligible"] is not False or "failed_games_nonzero" not in gate["reasons"]:
-                raise AssertionError(f"failed node-limited run remained gate eligible: {gate!r}")
+            emergency_calls = [
+                call
+                for game in report["game_records"]
+                for call in game["search_calls"]
+                if call["emergency_move"] is True
+            ]
+            if not emergency_calls or any(
+                call["stopped"] is not True
+                or call["completed_depth"] != 0
+                or call["best_move_status"] != "legal"
+                for call in emergency_calls
+            ):
+                raise AssertionError(
+                    f"node-limited run did not publish legal emergency moves: {emergency_calls!r}"
+                )
+            candidate_emergency_calls = report["telemetry"]["candidate"]["overall"][
+                "emergency_move_calls"
+            ]
+            baseline_emergency_calls = report["telemetry"]["baseline"]["overall"][
+                "emergency_move_calls"
+            ]
+            if candidate_emergency_calls == 0 or baseline_emergency_calls == 0:
+                raise AssertionError(f"emergency moves were not aggregated by role: {report['telemetry']!r}")
+            expected_reasons = {
+                "candidate_emergency_move_calls_nonzero",
+                "baseline_emergency_move_calls_nonzero",
+            }
+            if gate["eligible"] is not False or set(gate["reasons"]) != expected_reasons:
+                raise AssertionError(f"emergency-move node-limited run passed the gate: {gate!r}")
+            if gate["candidate_emergency_move_calls"] != candidate_emergency_calls or gate[
+                "baseline_emergency_move_calls"
+            ] != baseline_emergency_calls:
+                raise AssertionError(f"strength gate emergency counts disagree with telemetry: {gate!r}")
             if paired["descriptive_only"] is not True:
-                raise AssertionError(f"invalid run CI was not descriptive-only: {paired!r}")
+                raise AssertionError(f"emergency-move run CI was not descriptive-only: {paired!r}")
 
     for name, args, expected_error in (
         ("implicit", ("--depth", "1"), "--limit-mode is required"),

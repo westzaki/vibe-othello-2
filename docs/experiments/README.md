@@ -15,7 +15,8 @@ local measurement directories described in the root `README.md`.
 | Date or period | Area | Doc | Status | Revision / evidence identity |
 | --- | --- | --- | --- | --- |
 | 2026-07-25 | Opponent difficulty | `opponent-difficulty-2026-07-25.md` | Accepted `family-growth-v1` ten-level play ladder; not an Elo claim. | Vibe `2c4e034`; formal and all-pairs matrix SHA-256 recorded in the note. |
-| 2026-07-25 | External strength | `external-ntest-2026-07-25.md` | Book-off NTest baseline; not an Elo claim. | Vibe `9430dd4`; raw report SHA-256 recorded in the note. |
+| 2026-07-25 | External strength | `external-ntest-2026-07-25.md` | Book-off NTest baseline plus latest-main optimization A/B; not an Elo claim. | Vibe `9430dd4` baseline and `a23576a` A/B; raw report SHA-256 values recorded in the note. |
+| 2026-07-25 | Evaluation / line-complete patterns | `pattern-v3-line-complete-2026-07-25.md` | Promising research candidate; default promotion deferred. | Base `a23576a`; fixed-time report `fnv1a64:803b4a243a725afa`. |
 | 2026-06-15 | Search / endgame | `endgame-high-empty-20.md` | Historical exploratory record; not a benchmark baseline. | Initial result at `98dbad8`; later revisions are identified per section. |
 | Multiple campaigns | Evaluation / learning | `pattern-learning-history.md` | Consolidated adoption history. | Multiple revisions and artifacts; decisive evidence is retained in the timeline. |
 

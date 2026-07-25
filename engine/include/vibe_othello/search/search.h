@@ -87,6 +87,10 @@ SearchResult search_fixed_depth(board_core::Position position, const Evaluator& 
 SearchResult search_fixed_depth(SearchSession& session, board_core::Position position,
                                 const Evaluator& evaluator, Depth depth,
                                 SearchOptions options = {});
+// Iterative game-playing entry points always publish a legal emergency best
+// move for a non-terminal root if cancellation happens before depth one
+// completes. In that case score_kind remains unavailable and completed_depth
+// remains zero.
 SearchResult search_iterative(board_core::Position position, const Evaluator& evaluator,
                               SearchLimits limits);
 SearchResult search_iterative(board_core::Position position, const Evaluator& evaluator,

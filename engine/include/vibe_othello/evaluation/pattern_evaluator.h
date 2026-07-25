@@ -70,8 +70,8 @@ private:
   };
 
   struct SquareContributionRange {
-    std::size_t offset = 0;
-    std::size_t count = 0;
+    std::uint32_t offset = 0;
+    std::uint32_t count = 0;
   };
 
   [[nodiscard]] search::Score evaluate_indices(std::uint8_t occupied_count,
@@ -88,10 +88,11 @@ private:
   std::uint16_t score_scale_ = 1;
   std::vector<search::Score> flat_weights_;
   std::vector<std::int16_t> compact_flat_weights_;
-  std::vector<std::size_t> table_phase_offsets_;
-  std::vector<std::size_t> instance_phase_offsets_;
+  std::vector<std::uint32_t> table_phase_offsets_;
+  std::vector<std::uint32_t> instance_phase_offsets_;
   std::vector<InstanceDescriptor> instances_;
   std::vector<std::uint32_t> color_swapped_indices_;
+  std::vector<std::uint16_t> compact_color_swapped_indices_;
   std::vector<board_core::Square> flat_squares_;
   std::vector<std::uint32_t> flat_powers_of_three_;
   std::array<SquareContributionRange, board_core::kSquareCount> square_ranges_{};

@@ -5,7 +5,7 @@
 
 namespace vibe_othello::board_core {
 
-enum class MoveKind {
+enum class MoveKind : std::uint8_t {
   normal,
   pass,
 };
@@ -16,6 +16,8 @@ struct Move {
 
   friend constexpr bool operator==(Move, Move) noexcept = default;
 };
+
+static_assert(sizeof(Move) == 2, "Move must stay compact for search-stack locality");
 
 struct MoveDelta {
   Move move;

@@ -99,6 +99,62 @@ rating. A follow-up intended to make a broader strength claim should use more
 opening pairs and seeds, randomize pair order, control CPU affinity, and report
 book-on and book-off NTest configurations separately.
 
+## Latest-main A/B Follow-up
+
+A same-day follow-up compared clean latest main at
+`a23576a877f077d998d97cb81b8a39f510b5ee8e` with the local optimization
+candidate based on that revision. The candidate contains the compact
+transposition-table representation and capacity fix, compact move and pattern
+metadata, and the evaluator lookup fast path described by the related search
+and evaluation experiment notes. Because the candidate was an uncommitted
+working tree, the executable hashes below are the durable identities for this
+measurement.
+
+| Build | Match executable SHA-256 |
+| --- | --- |
+| Clean latest main | `0e697261e9042c95d05915e93a056c22617ff03415e09a1b37a716dedc55360b` |
+| Optimization candidate | `20eb75a8e980afecef4614ec36dc1e98af1018114db11cd8cc7e9ef5339db337` |
+
+Both builds played the first 20 openings from the same 50-opening suite, with
+colors swapped, for 40 games per build. The campaigns ran concurrently to
+match machine load. All other conditions matched the baseline above: the same
+book-off NTest executable and parameters, one second per move, 256 MiB TT,
+exact handoff at 12 empties, the same evaluation artifact, and one warm-up per
+engine.
+
+| Build | W-D-L | Score | Score rate | Pair bootstrap 95% | Mean disc diff | Median disc diff |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clean latest main | 13-1-26 | 13.5/40 | 33.75% | 23.75%-42.50% | -4.95 | -12 |
+| Optimization candidate | 12-1-27 | 12.5/40 | 31.25% | 21.25%-41.25% | -6.35 | -10 |
+| Candidate minus main | - | -1.0 | -2.50 pp | -7.50-0.00 pp | -1.40 | - |
+
+The candidate-minus-main interval is a deterministic 100,000-resample cluster
+bootstrap over the 20 opening pairs using SplitMix64 seed `20260725`. The
+candidate scored better in zero games, the same in 39, and worse in one. Full
+move sequences were identical in 29 of 40 games. Final disc difference was
+better for the candidate in 3 games, equal in 29, and worse in 8; its paired
+bootstrap interval for mean disc-difference change was -3.75 to +0.45 discs.
+
+The only score-changing game was the Black game from opening 11: main won by 4
+while the candidate lost by 2. A targeted rerun with fresh NTest processes did
+not reproduce that difference. Both builds then lost the Black game by 2 and
+the White game by 20, with identical outcomes and disc differences.
+
+This follow-up does **not** confirm an external strength gain. Its primary point
+estimate favors main, but the only outcome difference failed to reproduce and
+the paired sample is too small to establish a loss either. The optimization
+candidate therefore remains a memory/performance improvement without an
+external-strength claim. A strength decision needs a larger multi-seed match;
+the current result also indicates that evaluation or search-quality changes,
+not TT capacity alone, are the higher-priority path to a measurable gain.
+
+The two raw report hashes are
+`d54f28fe898340ada174523bd1039c9e1bf4c9d86ffdef846b3021704ecb0761`
+for main and
+`17b83817150583899a2cbd7a480d31da4a1061ddc980b2268b66648d80174409`
+for the candidate. No process failure, protocol failure, timeout, illegal move,
+or incomplete pair occurred.
+
 ## Local Evidence
 
 Generated evidence remains outside the repository under
@@ -106,3 +162,7 @@ Generated evidence remains outside the repository under
 raw schema-v3 match report, stdout and NTest stderr logs, opening suite and
 generator report, isolated NTest parameters, run metadata, aggregate summary,
 and the post-processing script.
+
+The latest-main A/B reports, targeted rerun reports, analyzer, summary, opening
+suite, and NTest parameters are under
+`$VIBE_OTHELLO_MEASUREMENTS/external-ntest-ab-20260725/`.

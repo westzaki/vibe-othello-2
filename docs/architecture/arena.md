@@ -198,7 +198,10 @@ was enabled and the requested and actual TT allocation. The configured TT byte
 budget is always bound to the session used by search; disabling persistence
 clears that session before each move instead of falling back to a default TT.
 
-Schema v5 removes incremental touched-instance telemetry. Schema v4 added
+Schema v5 removes incremental touched-instance telemetry and records emergency
+move-only calls per search and per engine. Such calls keep games playable but
+make the strength gate ineligible and its paired interval descriptive-only.
+Schema v4 added
 independently configured candidate/baseline ProbCut policy and phase/depth-pair
 telemetry. Schema v3 was the first schema with split TT replacement, bucket-conflict, and
 same-key-update telemetry. This intentionally supersedes the v2 `overwrites`

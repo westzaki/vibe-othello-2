@@ -290,6 +290,8 @@ TEST_CASE("same-key TT replacement protects deeper and exact information", "[sea
 }
 
 TEST_CASE("TT allocation reports entries bytes disabled and power-of-two buckets", "[search][tt]") {
+  STATIC_REQUIRE(TranspositionTable::kMaxBucketCount >= (std::size_t{256} << 20U) / 64U);
+
   const TranspositionTable disabled{TranspositionTableConfig{.capacity = 0}};
   REQUIRE_FALSE(disabled.enabled());
   REQUIRE(disabled.allocation().actual_bytes == 0);
@@ -300,6 +302,7 @@ TEST_CASE("TT allocation reports entries bytes disabled and power-of-two buckets
   REQUIRE(std::has_single_bit(entries.bucket_count));
   REQUIRE(entries.entry_count >= 1000);
   REQUIRE(entries.actual_bytes > 0);
+  REQUIRE(entries.entry_size == 16);
 
   const TranspositionTable by_bytes{TranspositionTableConfig{
       .capacity = 64 * 1024,
@@ -309,16 +312,17 @@ TEST_CASE("TT allocation reports entries bytes disabled and power-of-two buckets
   REQUIRE(bytes.enabled);
   REQUIRE(std::has_single_bit(bytes.bucket_count));
   REQUIRE(bytes.actual_bytes <= bytes.requested_bytes);
+  REQUIRE(bytes.actual_bytes == 64 * 1024);
 }
 
 TEST_CASE("TT cutoff score respects kind depth and bounds", "[search][tt]") {
   TTEntry entry{
       .depth = Depth{4},
       .score = Score{10},
-      .bound = BoundType::exact,
       .best_move = board_core::make_move(square(2, 3)),
-      .has_best_move = true,
+      .bound = BoundType::exact,
       .kind = TTEntryKind::midgame,
+      .has_best_move = true,
       .occupied = true,
   };
 
@@ -395,10 +399,10 @@ TEST_CASE("exact endgame score TT probe returns only compatible legal best move 
   TTEntry entry{
       .depth = Depth{4},
       .score = Score{4},
-      .bound = BoundType::lower,
       .best_move = legal_best_move,
-      .has_best_move = true,
+      .bound = BoundType::lower,
       .kind = TTEntryKind::exact_endgame_score,
+      .has_best_move = true,
       .occupied = true,
   };
 
@@ -453,10 +457,10 @@ TEST_CASE("exact endgame WLD TT probe respects kind depth bounds and legal hints
   TTEntry entry{
       .depth = Depth{4},
       .score = Score{0},
-      .bound = BoundType::exact,
       .best_move = legal_best_move,
-      .has_best_move = true,
+      .bound = BoundType::exact,
       .kind = TTEntryKind::exact_endgame_wld,
+      .has_best_move = true,
       .occupied = true,
   };
 
@@ -509,10 +513,10 @@ TEST_CASE("exact score and WLD TT probes do not satisfy each other", "[search][t
   TTEntry entry{
       .depth = Depth{4},
       .score = Score{1},
-      .bound = BoundType::exact,
       .best_move = legal_best_move,
-      .has_best_move = true,
+      .bound = BoundType::exact,
       .kind = TTEntryKind::exact_endgame_wld,
+      .has_best_move = true,
       .occupied = true,
   };
 

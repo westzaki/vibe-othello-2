@@ -2027,6 +2027,7 @@ void write_telemetry_summary(std::ostream& output, const full_arena::TelemetrySu
   write_probcut_pair_telemetry(output, summary.stats.probcut_by_phase_depth_pair);
   output << "}";
   output << ", \"stopped_searches\": " << summary.stopped_searches;
+  output << ", \"emergency_move_calls\": " << summary.emergency_move_calls;
   output << ", \"exact_handoff_uses\": " << summary.exact_handoff_uses;
   output << ", \"exact_root_searches\": " << summary.exact_root_searches;
   output << ", \"exact_searches\": " << summary.exact_searches;
@@ -2158,6 +2159,8 @@ void write_search_call(std::ostream& output, const GameRecord::SearchCall& call)
   write_bool(output, record.exact);
   output << ", \"stopped\": ";
   write_bool(output, record.stopped);
+  output << ", \"emergency_move\": ";
+  write_bool(output, record.emergency_move);
   output << ", \"exact_handoff_used\": ";
   write_bool(output, record.exact_handoff_used);
   output << ", \"exact_root_search\": ";
@@ -2421,8 +2424,8 @@ std::string deterministic_payload(const LoadedEvaluator& candidate, const Loaded
              << telemetry.phase << '\n'
              << telemetry.completed_depth << '\n';
       write_search_stats_identity(output, telemetry.stats);
-      output << telemetry.exact << telemetry.stopped << telemetry.exact_handoff_used
-             << telemetry.exact_root_search << '\n'
+      output << telemetry.exact << telemetry.stopped << telemetry.emergency_move
+             << telemetry.exact_handoff_used << telemetry.exact_root_search << '\n'
              << call.best_move << '\n'
              << call.best_move_status << '\n';
     }
@@ -2468,6 +2471,8 @@ bool write_report(const Args& args, const LoadedEvaluator& candidate,
       static_cast<std::size_t>(stats.overall.failed_games),
       static_cast<std::size_t>(stats.overall.illegal_games), paired_sanity.incomplete_pairs,
       pairs.size(), static_cast<std::size_t>(args.minimum_opening_pairs),
+      static_cast<std::size_t>(candidate_telemetry.emergency_move_calls),
+      static_cast<std::size_t>(baseline_telemetry.emergency_move_calls),
       candidate_telemetry.search_calls != 0, baseline_telemetry.search_calls != 0);
   const std::string selected_checksum = selected_openings_checksum(openings);
   const std::string report_checksum = checksum_for(
@@ -2593,6 +2598,8 @@ bool write_report(const Args& args, const LoadedEvaluator& candidate,
   output << "  \"strength_gate\": {\"eligible\": ";
   write_bool(output, strength_gate.eligible);
   output << ", \"minimum_opening_pairs\": " << args.minimum_opening_pairs;
+  output << ", \"candidate_emergency_move_calls\": " << candidate_telemetry.emergency_move_calls;
+  output << ", \"baseline_emergency_move_calls\": " << baseline_telemetry.emergency_move_calls;
   output << ", \"reasons\": [";
   for (std::size_t index = 0; index < strength_gate.reasons.size(); ++index) {
     if (index != 0) {

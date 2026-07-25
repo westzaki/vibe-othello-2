@@ -73,6 +73,7 @@ TEST_CASE("telemetry records stopped and wall-time overshoot cases", "[arena]") 
                       .stats = search::SearchStats{.nodes = 7},
                       .exact = true,
                       .stopped = true,
+                      .emergency_move = true,
                       .exact_handoff_used = true,
                       .exact_root_search = true,
                       .time_budget_applies = true,
@@ -89,6 +90,7 @@ TEST_CASE("telemetry records stopped and wall-time overshoot cases", "[arena]") 
   const TelemetrySummary summary = summarize_telemetry(records);
 
   REQUIRE(summary.stopped_searches == 1);
+  REQUIRE(summary.emergency_move_calls == 1);
   REQUIRE(summary.exact_handoff_uses == 1);
   REQUIRE(summary.exact_root_searches == 1);
   REQUIRE(summary.exact_searches == 1);
@@ -182,6 +184,22 @@ TEST_CASE("search telemetry retains the canonical SearchStats payload", "[arena]
   REQUIRE(telemetry.time_budget_applies);
 }
 
+TEST_CASE("search telemetry identifies emergency move-only results", "[arena]") {
+  search::SearchResult result;
+  result.best_move = board_core::make_pass();
+  result.score_kind = search::ScoreKind::unavailable;
+  result.completed_depth = 0;
+  result.stopped = true;
+
+  const SearchTelemetry telemetry = make_search_telemetry(EngineRole::baseline, "white", 24, 2, 1,
+                                                          0, false, std::nullopt, result);
+
+  REQUIRE(telemetry.emergency_move);
+  REQUIRE(
+      summarize_telemetry(std::span<const SearchTelemetry>{&telemetry, 1}).emergency_move_calls ==
+      1);
+}
+
 TEST_CASE("nearest rank depth percentiles return observed depths", "[arena]") {
   const std::vector<std::uint64_t> depths{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
@@ -268,8 +286,8 @@ TEST_CASE("argument-order sanity requires complementary scores and disc differen
 }
 
 TEST_CASE("strength gate rejects invalid games and missing telemetry", "[arena]") {
-  const StrengthGateSummary eligible = evaluate_strength_gate(0, 0, 0, 10, 10, true, true);
-  const StrengthGateSummary invalid = evaluate_strength_gate(2, 1, 0, 10, 10, true, false);
+  const StrengthGateSummary eligible = evaluate_strength_gate(0, 0, 0, 10, 10, 0, 0, true, true);
+  const StrengthGateSummary invalid = evaluate_strength_gate(2, 1, 0, 10, 10, 0, 0, true, false);
 
   REQUIRE(eligible.eligible);
   REQUIRE(eligible.reasons.empty());
@@ -277,6 +295,14 @@ TEST_CASE("strength gate rejects invalid games and missing telemetry", "[arena]"
   REQUIRE(invalid.reasons == std::vector<std::string>{"failed_games_nonzero",
                                                       "illegal_games_nonzero",
                                                       "baseline_telemetry_missing"});
+}
+
+TEST_CASE("strength gate rejects emergency move-only searches", "[arena]") {
+  const StrengthGateSummary emergency = evaluate_strength_gate(0, 0, 0, 10, 10, 2, 3, true, true);
+
+  REQUIRE_FALSE(emergency.eligible);
+  REQUIRE(emergency.reasons == std::vector<std::string>{"candidate_emergency_move_calls_nonzero",
+                                                        "baseline_emergency_move_calls_nonzero"});
 }
 
 } // namespace

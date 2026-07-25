@@ -106,6 +106,32 @@ std::vector<std::uint8_t> zero_tiny_artifact(std::uint32_t* checksum,
   return bytes;
 }
 
+std::vector<std::uint8_t> zero_line_complete_artifact(std::uint32_t* checksum) {
+  const PatternSet& pattern_set = line_complete_pattern_set();
+  constexpr std::uint16_t phase_count = 13;
+  std::uint32_t phase_stride = 1;
+  for (const PatternDefinition& pattern : pattern_set.patterns) {
+    phase_stride += pattern_size(pattern.length);
+  }
+  const std::uint32_t weight_count = phase_stride * phase_count;
+
+  std::vector<std::uint8_t> bytes{'V', 'O', 'P', 'W', 'G', 'T', '\0', '\0'};
+  append_u16(&bytes, 1);
+  append_u16(&bytes, 1);
+  append_u16(&bytes, 1);
+  append_u16(&bytes, 100);
+  append_u16(&bytes, phase_count);
+  append_u16(&bytes, static_cast<std::uint16_t>(pattern_set.patterns.size()));
+  append_u16(&bytes, static_cast<std::uint16_t>(pattern_set.id.size()));
+  append_u16(&bytes, 0);
+  append_u32(&bytes, weight_count);
+  bytes.insert(bytes.end(), pattern_set.id.begin(), pattern_set.id.end());
+  bytes.resize(bytes.size() + static_cast<std::size_t>(weight_count) * sizeof(std::int32_t), 0);
+  *checksum = crc32(bytes);
+  append_u32(&bytes, *checksum);
+  return bytes;
+}
+
 void write_bytes(const std::filesystem::path& path, std::span<const std::uint8_t> bytes) {
   std::ofstream output(path, std::ios::binary);
   output.write(reinterpret_cast<const char*>(bytes.data()),
@@ -243,6 +269,35 @@ TEST_CASE("explicit evaluation artifact manifest loads the same committed artifa
   REQUIRE(explicit_result.ok());
   REQUIRE(explicit_result.artifact->artifact_id == default_result.artifact->artifact_id);
   REQUIRE(explicit_result.artifact->weights_checksum == default_result.artifact->weights_checksum);
+}
+
+TEST_CASE("line-complete evaluation artifact resolves its runtime schema",
+          "[evaluation][artifact]") {
+  std::uint32_t checksum = 0;
+  const std::vector<std::uint8_t> artifact = zero_line_complete_artifact(&checksum);
+  const std::string manifest = "{\n"
+                               "  \"artifact_id\": \"line-complete-test-artifact\",\n"
+                               "  \"format\": \"vibe-othello-pattern-eval\",\n"
+                               "  \"format_version\": 1,\n"
+                               "  \"bit_order\": \"a1-lsb\",\n"
+                               "  \"score_unit\": \"disc-diff\",\n"
+                               "  \"score_scale\": 100,\n"
+                               "  \"phase_count\": 13,\n"
+                               "  \"pattern_set_id\": \"pattern-v3-line-complete\",\n"
+                               "  \"weights_file\": \"weights.bin\",\n"
+                               "  \"weights_checksum\": \"" +
+                               hex_u32(checksum) + "\"\n} \n";
+
+  PatternArtifactBytesLoadResult result =
+      load_pattern_artifact_from_bytes(manifest, artifact, "line-complete-test.json");
+
+  INFO(result.error);
+  REQUIRE(result.ok());
+  REQUIRE(result.artifact->pattern_set_id == "pattern-v3-line-complete");
+  REQUIRE(result.artifact->feature_set.tables.size() == 16);
+  PatternEvaluator evaluator{std::move(result.artifact->weights),
+                             std::move(result.artifact->feature_set)};
+  REQUIRE(evaluator.evaluate(board_core::initial_position()) == 0);
 }
 
 TEST_CASE("in-memory evaluation artifact loader matches filesystem loading",

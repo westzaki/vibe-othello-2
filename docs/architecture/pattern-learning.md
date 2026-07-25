@@ -348,6 +348,13 @@ the current experimental default artifact. It preserves the v1 order and adds
 bounded late-phase families with table lengths capped for the existing runtime
 artifact shape.
 
+`pattern-v3-line-complete` is a research-only extension of v2. It appends two
+complete inner-line tables and diagonal tables of lengths six, five, and four,
+for 16 tables and 78 runtime instances. The runtime loader recognizes the
+schema, but the repository does not currently ship or promote a v3 artifact.
+Promotion still requires the independent evidence and provenance contract in
+`evaluation-artifacts.md`.
+
 `pattern-rank-v0e` is a local pairwise-ranking trainer for move-teacher child
 rows. It keeps the runtime model as `V(child)` and derives the root move score
 as `-V(child)`. It joins the local move-teacher TSV to the local pattern dataset

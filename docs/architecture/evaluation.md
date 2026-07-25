@@ -32,7 +32,11 @@ instances on move and undo, and skips dormant suffix tables until a later phase
 activates them. A precomputed ternary color-swap table maps the absolute index
 to the side-to-move perspective without maintaining a second mutable index.
 Weights use a signed 16-bit compact array when every value fits exactly and
-otherwise retain the 32-bit path.
+otherwise retain the 32-bit path. Compiled weight offsets and per-square
+contribution ranges use 32-bit storage; artifact weight counts are already
+32-bit, so this halves those metadata arrays without narrowing the artifact
+contract. The color-swap lookup also uses 16-bit entries when the largest
+loaded pattern index fits, retaining a 32-bit fallback for larger schemas.
 
 Filesystem loading and in-memory manifest-plus-bytes loading share the same
 manifest, checksum, pattern-set, phase, score-unit, score-scale, and table-shape
@@ -49,6 +53,12 @@ paired validation evidence are summarized in
 earlier `pattern-v2-wthor-full-policy-v1` remains available
 for rollback and comparison. “Experimental default” is not an Elo,
 self-play, publication-readiness, or production-strength claim.
+
+The runtime also recognizes the research-only `pattern-v3-line-complete`
+schema. It preserves all v2 tables and appends two complete inner-line families
+plus diagonals of lengths six, five, and four. No v3 artifact is committed or
+selected by the default pointer; support exists so locally trained candidates
+can pass through the same validated loader and arena path as v2.
 
 ## Current Limitations
 

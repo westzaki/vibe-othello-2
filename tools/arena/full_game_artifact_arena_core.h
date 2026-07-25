@@ -29,6 +29,7 @@ struct SearchTelemetry {
   search::SearchStats stats;
   bool exact = false;
   bool stopped = false;
+  bool emergency_move = false;
   bool exact_handoff_used = false;
   bool exact_root_search = false;
   bool time_budget_applies = false;
@@ -43,6 +44,7 @@ struct TelemetrySummary {
   search::SearchStats stats;
   std::uint64_t incremental_eval_enabled_searches = 0;
   std::uint64_t stopped_searches = 0;
+  std::uint64_t emergency_move_calls = 0;
   std::uint64_t exact_handoff_uses = 0;
   std::uint64_t exact_root_searches = 0;
   std::uint64_t exact_searches = 0;
@@ -113,11 +115,11 @@ make_pair_observations(std::span<const PairGameResult> games);
                                                    int forward_disc_diff_sum,
                                                    const BootstrapInterval& reverse,
                                                    int reverse_disc_diff_sum) noexcept;
-[[nodiscard]] StrengthGateSummary
-evaluate_strength_gate(std::size_t failed_games, std::size_t illegal_games,
-                       std::size_t incomplete_pairs, std::size_t opening_pairs,
-                       std::size_t minimum_opening_pairs, bool candidate_telemetry_present,
-                       bool baseline_telemetry_present);
+[[nodiscard]] StrengthGateSummary evaluate_strength_gate(
+    std::size_t failed_games, std::size_t illegal_games, std::size_t incomplete_pairs,
+    std::size_t opening_pairs, std::size_t minimum_opening_pairs,
+    std::size_t candidate_emergency_move_calls, std::size_t baseline_emergency_move_calls,
+    bool candidate_telemetry_present, bool baseline_telemetry_present);
 
 } // namespace vibe_othello::tools::full_game_arena
 

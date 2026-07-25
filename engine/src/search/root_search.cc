@@ -4,6 +4,7 @@
 #include "search_session_internal.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <optional>
 
@@ -75,6 +76,17 @@ SearchResult interrupted_depth_zero_result(board_core::Position position, Search
     result.stopped = true;
   }
   return result;
+}
+
+void publish_emergency_best_move(board_core::Position position, SearchResult* result) {
+  if (!result->stopped || result->best_move.has_value() || board_core::is_terminal(position)) {
+    return;
+  }
+
+  const board_core::Bitboard legal = board_core::legal_moves(position);
+  result->best_move = legal != 0 ? board_core::make_move(board_core::square_from_index(
+                                       static_cast<std::uint8_t>(std::countr_zero(legal))))
+                                 : board_core::make_pass();
 }
 
 BoundType bound_for_score(Score score, RootSearchWindow window) noexcept {
@@ -648,6 +660,7 @@ SearchResult search_iterative(SearchSession& session, board_core::Position posit
     if (shadow_calibration.has_value()) {
       result.shadow_calibration = shadow_calibration->stats;
     }
+    internal::publish_emergency_best_move(position, &result);
     return result;
   }
 
@@ -659,6 +672,7 @@ SearchResult search_iterative(SearchSession& session, board_core::Position posit
     if (shadow_calibration.has_value()) {
       result.shadow_calibration = shadow_calibration->stats;
     }
+    internal::publish_emergency_best_move(position, &result);
     return result;
   }
 
@@ -672,6 +686,7 @@ SearchResult search_iterative(SearchSession& session, board_core::Position posit
     }
     result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - start);
+    internal::publish_emergency_best_move(position, &result);
     return result;
   }
 
@@ -747,6 +762,7 @@ SearchResult search_iterative(SearchSession& session, board_core::Position posit
   }
   best_completed.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now() - start);
+  internal::publish_emergency_best_move(position, &best_completed);
   return best_completed;
 }
 
