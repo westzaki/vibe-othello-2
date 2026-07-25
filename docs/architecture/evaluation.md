@@ -26,9 +26,11 @@ evaluators:
 
 `PatternEvaluator` compiles dynamic pattern geometry and weights into flat
 runtime arrays at construction. It keeps a reference extraction path and an
-incremental state with paired black/white indices. Search initializes that
-state once for eligible roots, updates only affected active instances on move
-and undo, and skips dormant suffix tables until a later phase activates them.
+incremental state with one absolute-color ternary index per instance. Search
+initializes that state once for eligible roots, updates only affected active
+instances on move and undo, and skips dormant suffix tables until a later phase
+activates them. A precomputed ternary color-swap table maps the absolute index
+to the side-to-move perspective without maintaining a second mutable index.
 Weights use a signed 16-bit compact array when every value fits exactly and
 otherwise retain the 32-bit path.
 
@@ -161,9 +163,10 @@ index. The stateless evaluator uses this layout without traversing the dynamic
 feature-set vectors or dividing table sizes in its lookup loop.
 
 Search may create an incremental pattern state once at a root that can reach a
-learned phase. The state stores paired black-to-move and white-to-move ternary
-indices, so the side-to-move-relative board swap does not require rebuilding
-all instances. A normal move applies each placed/flipped square's ternary-digit
+learned phase. The state stores absolute black-relative ternary indices and
+uses an immutable lookup to swap player/opponent digits when White is to move,
+so the side-to-move-relative board swap does not require rebuilding all
+instances. A normal move applies each placed/flipped square's ternary-digit
 contributions directly to the affected active indices; pass changes only the
 selected perspective. Apply and undo are allocation-free after root
 initialization. Per-instance touch accounting is intentionally excluded from

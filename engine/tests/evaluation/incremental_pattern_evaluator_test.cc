@@ -340,7 +340,7 @@ TEST_CASE("pattern evaluation preserves the signed-32-bit weight fallback",
   REQUIRE(evaluator.make_incremental_state(position).evaluate() == 40);
 }
 
-TEST_CASE("incremental paired indices preserve perspective antisymmetry",
+TEST_CASE("incremental absolute indices preserve perspective antisymmetry",
           "[evaluation][pattern][incremental]") {
   const PatternWeights weights{
       1,

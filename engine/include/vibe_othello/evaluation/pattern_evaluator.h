@@ -42,7 +42,6 @@ public:
 
     const PatternEvaluator* evaluator_ = nullptr;
     std::vector<std::uint32_t> black_indices_;
-    std::vector<std::uint32_t> white_indices_;
     std::uint8_t occupied_count_ = 0;
     board_core::Color side_to_move_ = board_core::Color::black;
     board_core::Bitboard black_discs_ = 0;
@@ -77,8 +76,7 @@ private:
 
   [[nodiscard]] search::Score evaluate_indices(std::uint8_t occupied_count,
                                                board_core::Color side_to_move,
-                                               const std::uint32_t* black_indices,
-                                               const std::uint32_t* white_indices) const noexcept;
+                                               const std::uint32_t* black_indices) const noexcept;
   [[nodiscard]] search::Score finish_score(std::int64_t scaled_score) const noexcept;
   [[nodiscard]] search::Score flat_weight(std::size_t offset) const noexcept;
   [[nodiscard]] std::size_t active_instance_count(std::uint8_t occupied_count) const noexcept;
@@ -93,6 +91,7 @@ private:
   std::vector<std::size_t> table_phase_offsets_;
   std::vector<std::size_t> instance_phase_offsets_;
   std::vector<InstanceDescriptor> instances_;
+  std::vector<std::uint32_t> color_swapped_indices_;
   std::vector<board_core::Square> flat_squares_;
   std::vector<std::uint32_t> flat_powers_of_three_;
   std::array<SquareContributionRange, board_core::kSquareCount> square_ranges_{};

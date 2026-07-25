@@ -175,6 +175,18 @@ expected_table_weight_count(std::uint8_t phase_count, std::uint8_t pattern_lengt
   return static_cast<std::size_t>(*pattern_count) * phase_count;
 }
 
+std::uint32_t color_swapped_pattern_index(std::uint32_t index) noexcept {
+  std::uint32_t swapped = 0;
+  std::uint32_t power = 1;
+  while (index != 0) {
+    const std::uint32_t digit = index % 3;
+    swapped += (digit == 1 ? 2 : digit == 2 ? 1 : 0) * power;
+    index /= 3;
+    power *= 3;
+  }
+  return swapped;
+}
+
 [[nodiscard]] std::int64_t max_abs_weight(std::span<const search::Score> weights) noexcept {
   std::int64_t max_weight = 0;
   for (search::Score weight : weights) {
@@ -562,6 +574,15 @@ PatternEvaluator::PatternEvaluator(PatternWeights weights, PatternFeatureSet fea
                                  contributions_by_square[square].begin(),
                                  contributions_by_square[square].end());
   }
+
+  std::uint32_t maximum_pattern_size = 0;
+  for (const InstanceDescriptor& instance : instances_) {
+    maximum_pattern_size = std::max(maximum_pattern_size, instance.pattern_size);
+  }
+  color_swapped_indices_.resize(maximum_pattern_size);
+  for (std::uint32_t index = 0; index < maximum_pattern_size; ++index) {
+    color_swapped_indices_[index] = color_swapped_pattern_index(index);
+  }
 }
 
 search::Score PatternEvaluator::finish_score(std::int64_t scaled_score) const noexcept {
@@ -653,25 +674,27 @@ PatternEvaluator::make_incremental_state(const board_core::Position& position) c
 
 search::Score
 PatternEvaluator::evaluate_indices(std::uint8_t occupied_count, board_core::Color side_to_move,
-                                   const std::uint32_t* black_indices,
-                                   const std::uint32_t* white_indices) const noexcept {
+                                   const std::uint32_t* black_indices) const noexcept {
   const std::uint8_t phase = phase_by_disc_count_[occupied_count];
   const std::size_t* phase_offsets =
       instance_phase_offsets_.data() + static_cast<std::size_t>(phase) * instances_.size();
-  const std::uint32_t* indices =
-      side_to_move == board_core::Color::black ? black_indices : white_indices;
+  const bool black_to_move = side_to_move == board_core::Color::black;
 
   std::int64_t scaled_score = phase_biases_[phase];
   const std::size_t active_instances = active_instance_counts_[phase];
   if (!compact_flat_weights_.empty()) {
     for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
-      assert(indices[instance_id] < instances_[instance_id].pattern_size);
-      scaled_score += compact_flat_weights_[phase_offsets[instance_id] + indices[instance_id]];
+      const std::uint32_t black_index = black_indices[instance_id];
+      assert(black_index < instances_[instance_id].pattern_size);
+      const std::uint32_t index = black_to_move ? black_index : color_swapped_indices_[black_index];
+      scaled_score += compact_flat_weights_[phase_offsets[instance_id] + index];
     }
   } else {
     for (std::size_t instance_id = 0; instance_id < active_instances; ++instance_id) {
-      assert(indices[instance_id] < instances_[instance_id].pattern_size);
-      scaled_score += flat_weights_[phase_offsets[instance_id] + indices[instance_id]];
+      const std::uint32_t black_index = black_indices[instance_id];
+      assert(black_index < instances_[instance_id].pattern_size);
+      const std::uint32_t index = black_to_move ? black_index : color_swapped_indices_[black_index];
+      scaled_score += flat_weights_[phase_offsets[instance_id] + index];
     }
   }
   return finish_score(scaled_score);
@@ -680,7 +703,6 @@ PatternEvaluator::evaluate_indices(std::uint8_t occupied_count, board_core::Colo
 PatternEvaluator::IncrementalState::IncrementalState(const PatternEvaluator* evaluator,
                                                      board_core::Position position)
     : evaluator_(evaluator), black_indices_(evaluator->instances_.size()),
-      white_indices_(evaluator->instances_.size()),
       occupied_count_(static_cast<std::uint8_t>(std::popcount(board_core::occupied(position)))),
       side_to_move_(position.side_to_move), black_discs_(board_core::black_discs(position)),
       white_discs_(board_core::white_discs(position)),
@@ -695,21 +717,17 @@ void PatternEvaluator::IncrementalState::rebuild_indices(std::size_t begin,
   for (std::size_t instance_id = begin; instance_id < end; ++instance_id) {
     const InstanceDescriptor& instance = evaluator_->instances_[instance_id];
     std::uint32_t black_index = 0;
-    std::uint32_t white_index = 0;
     for (std::uint8_t cell = 0; cell < instance.pattern_length; ++cell) {
       const std::size_t offset = instance.square_offset + cell;
       const board_core::Bitboard mask = board_core::bit(evaluator_->flat_squares_[offset]);
       const std::uint32_t power = evaluator_->flat_powers_of_three_[offset];
       if ((black_discs_ & mask) != 0) {
         black_index += power;
-        white_index += 2 * power;
       } else if ((white_discs_ & mask) != 0) {
         black_index += 2 * power;
-        white_index += power;
       }
     }
     black_indices_[instance_id] = black_index;
-    white_indices_[instance_id] = white_index;
   }
 }
 
@@ -739,8 +757,7 @@ void PatternEvaluator::IncrementalState::update_absolute_discs(board_core::MoveD
 }
 
 search::Score PatternEvaluator::IncrementalState::evaluate() const noexcept {
-  return evaluator_->evaluate_indices(occupied_count_, side_to_move_, black_indices_.data(),
-                                      white_indices_.data());
+  return evaluator_->evaluate_indices(occupied_count_, side_to_move_, black_indices_.data());
 }
 
 void PatternEvaluator::IncrementalState::update_normal_move(board_core::MoveDelta delta,
@@ -756,8 +773,7 @@ void PatternEvaluator::IncrementalState::update_normal_move(board_core::MoveDelt
     return;
   }
 
-  const auto record_square = [&](board_core::Square square, int black_digit_delta,
-                                 int white_digit_delta) {
+  const auto record_square = [&](board_core::Square square, int black_digit_delta) {
     const SquareContributionRange range = evaluator_->square_ranges_[square.index];
     const SquareContribution* contributions =
         evaluator_->square_contributions_.data() + range.offset;
@@ -770,29 +786,22 @@ void PatternEvaluator::IncrementalState::update_normal_move(board_core::MoveDelt
       const std::int64_t black_index =
           static_cast<std::int64_t>(black_indices_[instance_id]) +
           direction * black_digit_delta * static_cast<std::int32_t>(contribution.power_of_three);
-      const std::int64_t white_index =
-          static_cast<std::int64_t>(white_indices_[instance_id]) +
-          direction * white_digit_delta * static_cast<std::int32_t>(contribution.power_of_three);
       assert(black_index >= 0);
-      assert(white_index >= 0);
       assert(black_index < evaluator_->instances_[instance_id].pattern_size);
-      assert(white_index < evaluator_->instances_[instance_id].pattern_size);
       black_indices_[instance_id] = static_cast<std::uint32_t>(black_index);
-      white_indices_[instance_id] = static_cast<std::uint32_t>(white_index);
     }
   };
 
   if (mover == board_core::Color::black) {
-    record_square(delta.move.square, 1, 2);
+    record_square(delta.move.square, 1);
   } else {
-    record_square(delta.move.square, 2, 1);
+    record_square(delta.move.square, 2);
   }
 
   board_core::Bitboard flipped = delta.flipped;
   while (flipped != 0) {
     const auto square_index = static_cast<std::uint8_t>(std::countr_zero(flipped));
-    record_square(board_core::Square{square_index}, mover == board_core::Color::black ? -1 : 1,
-                  mover == board_core::Color::black ? 1 : -1);
+    record_square(board_core::Square{square_index}, mover == board_core::Color::black ? -1 : 1);
     flipped &= flipped - 1;
   }
 
