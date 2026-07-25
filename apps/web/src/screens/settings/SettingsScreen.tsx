@@ -13,23 +13,17 @@ export function SettingsScreen({
 }: SettingsScreenProps) {
   return (
     <main className={styles.page}>
-      <button className={styles.backButton} type="button" onClick={onBack}>
-        <span aria-hidden="true">←</span>
-        オープニングにもどる
-      </button>
-
-      <header className={styles.hero}>
-        <div className={styles.soundMascot} aria-hidden="true">
-          <span className={styles.mascotDisc}>
-            <i />
-            <i />
-          </span>
-          <span className={`${styles.soundWave} ${styles.soundWaveOne}`} />
-          <span className={`${styles.soundWave} ${styles.soundWaveTwo}`} />
-        </div>
-        <p>GAME SETTINGS</p>
+      <header className={styles.header}>
+        <button
+          className={styles.backButton}
+          type="button"
+          aria-label="戻る"
+          title="戻る"
+          onClick={onBack}
+        >
+          <span aria-hidden="true">←</span>
+        </button>
         <h1>設定</h1>
-        <span>じぶん好みの遊びやすさにしよう</span>
       </header>
 
       <section className={styles.settingsCard} aria-labelledby="sound-setting-title">
@@ -37,10 +31,7 @@ export function SettingsScreen({
           <span className={styles.settingIcon} aria-hidden="true">
             {soundEnabled ? "♫" : "♪"}
           </span>
-          <div>
-            <h2 id="sound-setting-title">効果音</h2>
-            <p>石を置く音と、ひっくり返る音</p>
-          </div>
+          <h2 id="sound-setting-title">効果音</h2>
         </div>
 
         <button
@@ -57,11 +48,6 @@ export function SettingsScreen({
           <strong>{soundEnabled ? "ON" : "OFF"}</strong>
         </button>
       </section>
-
-      <p className={styles.savedNote} role="status">
-        <span aria-hidden="true">✓</span>
-        この設定は次に遊ぶときも覚えておきます
-      </p>
     </main>
   );
 }

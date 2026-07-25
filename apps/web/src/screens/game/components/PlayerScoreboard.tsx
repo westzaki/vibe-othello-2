@@ -1,8 +1,4 @@
-import {
-  isCpuColor,
-  type DiscColor,
-  type GameConfig,
-} from "../../../domain/game";
+import { type DiscColor, type GameConfig } from "../../../domain/game";
 import type { BoardSnapshot } from "../../../workers/protocol";
 import styles from "../GameScreen.module.css";
 import { playerLabel } from "../model/gamePresentation";
@@ -10,17 +6,30 @@ import { playerLabel } from "../model/gamePresentation";
 interface PlayerScoreboardProps {
   config: GameConfig;
   snapshot: BoardSnapshot | null;
+  turnReady: boolean;
 }
 
-export function PlayerScoreboard({ config, snapshot }: PlayerScoreboardProps) {
+export function PlayerScoreboard({
+  config,
+  snapshot,
+  turnReady,
+}: PlayerScoreboardProps) {
   return (
     <section className={styles.players} aria-label="プレイヤーとスコア">
+      <p className={styles.visuallyHidden} aria-live="polite" aria-atomic="true">
+        {turnReady && snapshot && !snapshot.isTerminal
+          ? `${playerLabel(config, snapshot.sideToMove)}の手番`
+          : ""}
+      </p>
       <PlayerCard
         color="black"
         label={playerLabel(config, "black")}
         count={snapshot?.discCounts.black ?? "—"}
-        active={snapshot?.sideToMove === "black" && !snapshot.isTerminal}
-        cpu={isCpuColor(config, "black")}
+        active={
+          turnReady &&
+          snapshot?.sideToMove === "black" &&
+          !snapshot.isTerminal
+        }
       />
       <div className={styles.versus} aria-hidden="true">
         VS
@@ -29,8 +38,11 @@ export function PlayerScoreboard({ config, snapshot }: PlayerScoreboardProps) {
         color="white"
         label={playerLabel(config, "white")}
         count={snapshot?.discCounts.white ?? "—"}
-        active={snapshot?.sideToMove === "white" && !snapshot.isTerminal}
-        cpu={isCpuColor(config, "white")}
+        active={
+          turnReady &&
+          snapshot?.sideToMove === "white" &&
+          !snapshot.isTerminal
+        }
       />
     </section>
   );
@@ -41,10 +53,9 @@ interface PlayerCardProps {
   label: string;
   count: number | string;
   active: boolean;
-  cpu: boolean;
 }
 
-function PlayerCard({ color, label, count, active, cpu }: PlayerCardProps) {
+function PlayerCard({ color, label, count, active }: PlayerCardProps) {
   return (
     <article className={`${styles.playerCard} ${active ? styles.playerActive : ""}`}>
       <span
@@ -52,11 +63,10 @@ function PlayerCard({ color, label, count, active, cpu }: PlayerCardProps) {
         aria-hidden="true"
       />
       <div className={styles.playerName}>
-        <small>{cpu ? "COMPUTER" : "PLAYER"}</small>
         <strong>{label}</strong>
       </div>
       <strong className={styles.score}>{count}</strong>
-      {active ? <span className={styles.turnFlag}>TURN</span> : null}
+      {active ? <span className={styles.turnFlag}>手番</span> : null}
     </article>
   );
 }

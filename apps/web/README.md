@@ -11,8 +11,10 @@ The app has separate opening and game screens connected with hash-based routing
 that works on GitHub Pages. The opening screen supports local two-player games
 and CPU games. CPU games let the human select Black or White and choose one of
 ten gradual levels. A settings screen opened from the opening screen controls
-move sound effects and persists the choice in browser local storage. Opening
-selections remain intact while visiting that settings route. The game screen
+move sound effects and persists the choice in browser local storage. The UI
+keeps setup, turn, score, and action state in visual controls and removes
+duplicated instructional copy from the main play flow. Setup selections remain
+intact while visiting that settings route. The game screen
 applies checked legal moves, automatically passes when a side has no move,
 automatically plays every CPU turn, animates a placed disc landing and captured
 discs popping into their new color with synchronized synthesized sound effects,

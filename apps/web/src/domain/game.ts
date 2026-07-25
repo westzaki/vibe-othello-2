@@ -1,4 +1,4 @@
-import { difficultyProfile, type CpuLevel } from "./difficultyProfiles";
+import type { CpuLevel } from "./difficultyProfiles";
 
 export type DiscColor = "black" | "white";
 export type { CpuLevel } from "./difficultyProfiles";
@@ -62,9 +62,4 @@ export function isCpuColor(config: GameConfig, color: DiscColor): boolean {
 
 export function colorLabel(color: DiscColor): string {
   return color === "black" ? "黒" : "白";
-}
-
-export function difficultyLabel(level: CpuLevel): string {
-  const profile = difficultyProfile(level);
-  return `Lv${level}・${profile.label}`;
 }

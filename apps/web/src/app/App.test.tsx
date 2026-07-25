@@ -54,7 +54,7 @@ describe("App routing", () => {
 
     await user.click(screen.getByRole("radio", { name: /白・後手/ }));
     await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
-    await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
+    await user.click(screen.getByRole("button", { name: "スタート" }));
 
     expect(await screen.findByRole("heading", { name: "対戦画面" })).toBeInTheDocument();
     expect(screen.getByTestId("game-config")).toHaveTextContent(
@@ -111,7 +111,7 @@ describe("App routing", () => {
     await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
     await user.click(screen.getByRole("button", { name: "設定" }));
     await user.click(
-      await screen.findByRole("button", { name: "オープニングにもどる" }),
+      await screen.findByRole("button", { name: "戻る" }),
     );
 
     expect(screen.getByRole("radio", { name: /白・後手/ })).toBeChecked();

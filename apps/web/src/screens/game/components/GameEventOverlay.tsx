@@ -30,8 +30,7 @@ export function GameEventOverlay({
       <div className={styles.passOverlay} role="alert" aria-atomic="true">
         <div className={styles.passAnnouncement}>
           <span className={styles.passLabel}>PASS</span>
-          <strong>{notice.message}</strong>
-          <small>{notice.detail}</small>
+          <strong>{notice}</strong>
         </div>
       </div>
     );
@@ -49,7 +48,6 @@ export function GameEventOverlay({
         role="dialog"
         aria-modal="true"
         aria-labelledby="game-result-title"
-        aria-describedby="game-result-detail"
         onKeyDown={keepFocusInResult}
       >
         <div className={styles.confetti} aria-hidden="true">
@@ -59,12 +57,10 @@ export function GameEventOverlay({
           <i />
           <i />
         </div>
-        <span className={styles.gameOverLabel}>GAME OVER</span>
         <span className={styles.gameResultIcon} aria-hidden="true">
           {result.winner === "draw" ? "🤝" : "🏆"}
         </span>
         <h2 id="game-result-title">{resultTitleForConfig(result, config)}</h2>
-        <p id="game-result-detail">対局終了・最終スコア</p>
 
         <div
           className={styles.resultScoreboard}
@@ -81,14 +77,14 @@ export function GameEventOverlay({
           autoFocus
           onClick={resultActions.onRestart}
         >
-          ↻ もう一度あそぶ
+          ↻ もう一度
         </button>
         <button
           className={styles.secondaryResultButton}
           type="button"
           onClick={resultActions.onExit}
         >
-          対戦設定を変える
+          対戦設定
         </button>
       </section>
     </div>
@@ -129,7 +125,6 @@ function ResultScore({ color, score, winner }: ResultScoreProps) {
   const won = winner === color;
   return (
     <div className={`${styles.resultScoreCard} ${won ? styles.resultScoreWinner : ""}`}>
-      {won ? <span className={styles.winnerBadge}>WIN</span> : null}
       <span
         className={`${styles.resultScoreDisc} ${styles[resultScoreDiscClass(color)]}`}
         aria-hidden="true"
