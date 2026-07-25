@@ -42,7 +42,7 @@ describe("OpeningScreen", () => {
 
     await user.click(screen.getByRole("radio", { name: /白・後手/ }));
     await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
-    await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
+    await user.click(screen.getByRole("button", { name: "スタート" }));
 
     expect(onStart).toHaveBeenCalledWith({
       mode: "cpu",
@@ -58,7 +58,7 @@ describe("OpeningScreen", () => {
     renderOpening({ onStart });
 
     await user.click(screen.getByRole("checkbox", { name: /コーチモード/ }));
-    await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
+    await user.click(screen.getByRole("button", { name: "スタート" }));
 
     expect(onStart).toHaveBeenCalledWith({
       mode: "cpu",
@@ -73,7 +73,8 @@ describe("OpeningScreen", () => {
 
     expect(screen.getAllByRole("radio", { name: /レベル/ })).toHaveLength(10);
     expect(screen.getByRole("radio", { name: /レベル1 はじめて/ })).toBeChecked();
-    expect(screen.getByText("角とたくさん返せる手が大好き")).toBeInTheDocument();
+    expect(screen.getByText("Lv1")).toBeInTheDocument();
+    expect(screen.getByText("はじめて")).toBeInTheDocument();
   });
 
   it("hides CPU-only choices for a two-player game", async () => {
@@ -81,11 +82,11 @@ describe("OpeningScreen", () => {
     const onStart = vi.fn();
     renderOpening({ onStart });
 
-    await user.click(screen.getByRole("radio", { name: /ふたりで/ }));
+    await user.click(screen.getByRole("radio", { name: "ふたり" }));
 
     expect(screen.queryByRole("radio", { name: /黒・先手/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /コーチモード/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /ゲームスタート/ }));
+    await user.click(screen.getByRole("button", { name: "スタート" }));
     expect(onStart).toHaveBeenCalledWith({ mode: "twoPlayers" });
   });
 

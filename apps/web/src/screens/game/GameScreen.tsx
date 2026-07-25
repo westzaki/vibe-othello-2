@@ -1,12 +1,11 @@
 import { useReducedMotion } from "../../app/providers/ReducedMotionProvider";
 import { isHumanColor, type GameConfig } from "../../domain/game";
+import { CoachPanel } from "./components/CoachPanel";
 import { GameEventOverlay } from "./components/GameEventOverlay";
-import { GameSidePanel } from "./components/GameSidePanel";
 import { GameStatusBanner } from "./components/GameStatusBanner";
 import { OthelloBoard } from "./components/OthelloBoard";
 import { PlayerScoreboard } from "./components/PlayerScoreboard";
 import styles from "./GameScreen.module.css";
-import { boardHint, modeLabel } from "./model/gamePresentation";
 import { useGameSession } from "./model/useGameSession";
 
 interface GameScreenProps {
@@ -41,50 +40,65 @@ export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
         aria-hidden={resultVisible ? true : undefined}
       >
         <header className={styles.header}>
-          <button className={styles.backButton} type="button" onClick={onExit}>
+          <button
+            className={styles.iconButton}
+            type="button"
+            aria-label="対戦設定に戻る"
+            title="対戦設定に戻る"
+            onClick={onExit}
+          >
             <span aria-hidden="true">←</span>
-            オープニングにもどる
           </button>
           <div className={styles.brand}>
             <span className={`${styles.brandDisc} ${styles.brandDiscBlack}`} />
             <strong>Vibe Othello</strong>
             <span className={`${styles.brandDisc} ${styles.brandDiscWhite}`} />
           </div>
-          <span className={styles.modeBadge}>{modeLabel(config)}</span>
+          <div className={styles.headerActions}>
+            <span className={styles.modeBadge}>
+              {config.mode === "cpu" ? `CPU・Lv${config.difficulty}` : "ふたり"}
+            </span>
+            <button
+              className={styles.iconButton}
+              type="button"
+              aria-label="はじめから"
+              title="はじめから"
+              disabled={
+                state.phase === "initializing" ||
+                state.phase === "working" ||
+                coachState.phase === "analyzing"
+              }
+              onClick={() => void restart()}
+            >
+              <span aria-hidden="true">↻</span>
+            </button>
+          </div>
         </header>
 
         <PlayerScoreboard config={config} snapshot={snapshot} />
-        <GameStatusBanner state={state} config={config} />
+        <GameStatusBanner state={state} />
 
-        <div className={styles.gameLayout}>
-          <div className={styles.boardColumn}>
-            <div className={styles.boardStage}>
-              <OthelloBoard
-                snapshot={snapshot}
-                interactive={interactive}
-                soundEnabled={soundEnabled}
-                reducedMotion={reducedMotion}
-                coachCandidates={coachCandidates}
-                onPlay={(squareIndex) => void play(squareIndex)}
-              />
-              <GameEventOverlay state={state} config={config} />
-            </div>
-            <p className={styles.boardHint}>
-              {interactive
-                ? "黄色いマークをタップして石を置こう"
-                : boardHint(state, config)}
-            </p>
-          </div>
-
-          <GameSidePanel
-            config={config}
-            state={state}
-            coachState={coachState}
-            canAskCoach={canAskCoach}
-            onAskCoach={() => void askCoach()}
-            onRestart={() => void restart()}
+        <div className={styles.boardStage}>
+          <OthelloBoard
+            snapshot={snapshot}
+            interactive={interactive}
+            soundEnabled={soundEnabled}
+            reducedMotion={reducedMotion}
+            coachCandidates={coachCandidates}
+            onPlay={(squareIndex) => void play(squareIndex)}
           />
+          <GameEventOverlay state={state} config={config} />
         </div>
+
+        {config.mode === "cpu" && config.coachEnabled ? (
+          <div className={styles.coachArea}>
+            <CoachPanel
+              coachState={coachState}
+              canAskCoach={canAskCoach}
+              onAskCoach={() => void askCoach()}
+            />
+          </div>
+        ) : null}
       </div>
 
       {resultVisible ? (

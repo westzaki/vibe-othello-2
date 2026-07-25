@@ -37,10 +37,11 @@ export function OpeningScreen({
       <button
         className={styles.settingsButton}
         type="button"
+        aria-label="設定"
+        title="設定"
         onClick={onOpenSettings}
       >
         <span aria-hidden="true">⚙</span>
-        設定
       </button>
 
       <section className={styles.hero} aria-labelledby="opening-title">
@@ -55,17 +56,12 @@ export function OpeningScreen({
             <i />
           </span>
         </div>
-        <p className={styles.eyebrow}>WELCOME TO</p>
         <h1 id="opening-title">Vibe Othello</h1>
-        <p className={styles.lead}>まるい石と、たのしい一局。</p>
       </section>
 
       <form className={styles.setupCard} onSubmit={submit}>
         <fieldset className={styles.fieldset}>
-          <legend>
-            <span className={styles.step}>1</span>
-            だれと遊ぶ？
-          </legend>
+          <legend>対戦相手</legend>
           <div className={styles.modeGrid}>
             <ChoiceCard
               name="mode"
@@ -73,8 +69,7 @@ export function OpeningScreen({
               checked={mode === "twoPlayers"}
               onChange={() => updateSetupDraft({ mode: "twoPlayers" })}
               icon="👫"
-              label="ふたりで"
-              note="1台で交互に対戦"
+              label="ふたり"
             />
             <ChoiceCard
               name="mode"
@@ -82,8 +77,7 @@ export function OpeningScreen({
               checked={mode === "cpu"}
               onChange={() => updateSetupDraft({ mode: "cpu" })}
               icon="🤖"
-              label="CPUと"
-              note="コンピューターと対戦"
+              label="CPU"
             />
           </div>
         </fieldset>
@@ -91,10 +85,7 @@ export function OpeningScreen({
         {mode === "cpu" ? (
           <div className={styles.cpuOptions}>
             <fieldset className={styles.fieldset}>
-              <legend>
-                <span className={styles.step}>2</span>
-                どちらの色にする？
-              </legend>
+              <legend>あなたの色</legend>
               <div className={styles.colorGrid}>
                 <ColorChoice
                   color="black"
@@ -112,10 +103,7 @@ export function OpeningScreen({
             </fieldset>
 
             <fieldset className={styles.fieldset}>
-              <legend>
-                <span className={styles.step}>3</span>
-                CPUのつよさ
-              </legend>
+              <legend>CPUレベル</legend>
               <div className={styles.difficultyGrid} role="radiogroup" aria-label="CPUレベル">
                 {DIFFICULTY_PROFILES.map((option) => (
                   <label
@@ -143,10 +131,9 @@ export function OpeningScreen({
                   {selectedDifficulty.icon}
                 </span>
                 <span>
-                  <strong>
-                    Lv{selectedDifficulty.level}・{selectedDifficulty.label}
-                  </strong>
-                  <small>{selectedDifficulty.description}</small>
+                  <strong>Lv{selectedDifficulty.level}</strong>
+                  <span aria-hidden="true">・</span>
+                  <span>{selectedDifficulty.label}</span>
                 </span>
               </div>
             </fieldset>
@@ -174,17 +161,12 @@ export function OpeningScreen({
         ) : null}
 
         <button className={styles.startButton} type="submit">
-          <span aria-hidden="true">✦</span>
-          ゲームスタート
+          スタート
           <span className={styles.arrow} aria-hidden="true">
             →
           </span>
         </button>
       </form>
-
-      <p className={styles.footerNote}>
-        ルールはいつものオセロ。たくさん挟んだ方の勝ち！
-      </p>
     </main>
   );
 }
@@ -196,20 +178,16 @@ interface ChoiceCardProps {
   onChange: () => void;
   icon: string;
   label: string;
-  note: string;
 }
 
-function ChoiceCard({ name, value, checked, onChange, icon, label, note }: ChoiceCardProps) {
+function ChoiceCard({ name, value, checked, onChange, icon, label }: ChoiceCardProps) {
   return (
     <label className={`${styles.choiceCard} ${checked ? styles.choiceSelected : ""}`}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChange} />
       <span className={styles.choiceIcon} aria-hidden="true">
         {icon}
       </span>
-      <span>
-        <strong>{label}</strong>
-        <small>{note}</small>
-      </span>
+      <strong>{label}</strong>
       <span className={styles.checkmark} aria-hidden="true">
         ✓
       </span>

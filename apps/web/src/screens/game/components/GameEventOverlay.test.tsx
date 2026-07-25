@@ -39,8 +39,7 @@ describe("GameEventOverlay", () => {
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("PASS");
-    expect(alert).toHaveTextContent("プレイヤー1（黒）はパスです");
-    expect(alert).toHaveTextContent("プレイヤー2（白）の手番に進みます");
+    expect(alert).toHaveTextContent("プレイヤー1（黒）はパス");
   });
 
   it("shows the winner and final score in a modal game result", async () => {
@@ -60,10 +59,9 @@ describe("GameEventOverlay", () => {
       "aria-modal",
       "true",
     );
-    expect(screen.getByText("GAME OVER")).toBeInTheDocument();
     expect(screen.getByLabelText("最終スコア 黒 29、白 35")).toBeInTheDocument();
-    const restart = screen.getByRole("button", { name: "↻ もう一度あそぶ" });
-    const exit = screen.getByRole("button", { name: "対戦設定を変える" });
+    const restart = screen.getByRole("button", { name: "↻ もう一度" });
+    const exit = screen.getByRole("button", { name: "対戦設定" });
     const background = screen.getByRole("button", { name: "背後の操作" });
     expect(restart).toHaveFocus();
 

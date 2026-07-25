@@ -19,10 +19,21 @@ function snapshot(overrides: Partial<BoardSnapshot> = {}): BoardSnapshot {
 }
 
 describe("GameStatusBanner", () => {
-  it("identifies the passing player and the next player", () => {
-    render(
+  it("leaves ready and pass turns to the scoreboard and board overlay", () => {
+    const { rerender } = render(
       <GameStatusBanner
-        config={{ mode: "twoPlayers" }}
+        state={{
+          phase: "ready",
+          snapshot: snapshot(),
+          error: null,
+        }}
+      />,
+    );
+
+    expect(screen.queryByText("準備中…")).not.toBeInTheDocument();
+
+    rerender(
+      <GameStatusBanner
         state={{
           phase: "working",
           operation: "pass",
@@ -32,16 +43,12 @@ describe("GameStatusBanner", () => {
       />,
     );
 
-    expect(screen.getByText("プレイヤー1（黒）はパスです")).toBeInTheDocument();
-    expect(
-      screen.getByText("置ける場所がないため、プレイヤー2（白）の手番に進みます"),
-    ).toBeInTheDocument();
+    expect(screen.queryByText("準備中…")).not.toBeInTheDocument();
   });
 
   it("shows an error even when the last snapshot is terminal", () => {
     render(
       <GameStatusBanner
-        config={{ mode: "twoPlayers" }}
         state={{
           phase: "failed",
           snapshot: snapshot({
@@ -55,7 +62,7 @@ describe("GameStatusBanner", () => {
       />,
     );
 
-    expect(screen.getByText("ゲームを準備できませんでした")).toBeInTheDocument();
+    expect(screen.getByText("読み込めませんでした")).toBeInTheDocument();
     expect(screen.getByText("リセットに失敗しました")).toBeInTheDocument();
   });
 });
