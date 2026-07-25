@@ -1,3 +1,5 @@
+import type { KeyboardEvent } from "react";
+
 import type { DiscColor, GameConfig } from "../../../domain/game";
 import styles from "../GameScreen.module.css";
 import { passNotice, resultTitleForConfig } from "../model/gamePresentation";
@@ -36,7 +38,7 @@ export function GameEventOverlay({
   }
 
   const result = snapshot?.result ?? null;
-  if (result === null || resultActions === undefined) {
+  if (state.phase !== "ready" || result === null || resultActions === undefined) {
     return null;
   }
 
@@ -48,6 +50,7 @@ export function GameEventOverlay({
         aria-modal="true"
         aria-labelledby="game-result-title"
         aria-describedby="game-result-detail"
+        onKeyDown={keepFocusInResult}
       >
         <div className={styles.confetti} aria-hidden="true">
           <i />
@@ -90,6 +93,30 @@ export function GameEventOverlay({
       </section>
     </div>
   );
+}
+
+function keepFocusInResult(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab") {
+    return;
+  }
+
+  const buttons = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+  );
+  if (buttons.length === 0) {
+    event.preventDefault();
+    return;
+  }
+
+  const firstButton = buttons[0];
+  const lastButton = buttons[buttons.length - 1];
+  if (event.shiftKey && document.activeElement === firstButton) {
+    event.preventDefault();
+    lastButton.focus();
+  } else if (!event.shiftKey && document.activeElement === lastButton) {
+    event.preventDefault();
+    firstButton.focus();
+  }
 }
 
 interface ResultScoreProps {

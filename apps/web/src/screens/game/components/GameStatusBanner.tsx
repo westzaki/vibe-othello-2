@@ -15,7 +15,7 @@ export function GameStatusBanner({ state, config }: GameStatusBannerProps) {
   const snapshot = state.snapshot;
   const result = snapshot?.result ?? null;
 
-  if (result !== null) {
+  if (state.phase === "ready" && result !== null) {
     return null;
   }
 

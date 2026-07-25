@@ -16,6 +16,7 @@ interface GameScreenProps {
 export function GameScreen({ config, onExit }: GameScreenProps) {
   const { state, play, restart } = useGameSession(config);
   const snapshot = state.snapshot;
+  const resultVisible = state.phase === "ready" && snapshot?.result !== null;
   const interactive =
     state.phase === "ready" &&
     snapshot !== null &&
@@ -25,45 +26,52 @@ export function GameScreen({ config, onExit }: GameScreenProps) {
 
   return (
     <main className={styles.page}>
-      <header className={styles.header}>
-        <button className={styles.backButton} type="button" onClick={onExit}>
-          <span aria-hidden="true">←</span>
-          設定にもどる
-        </button>
-        <div className={styles.brand}>
-          <span className={`${styles.brandDisc} ${styles.brandDiscBlack}`} />
-          <strong>Vibe Othello</strong>
-          <span className={`${styles.brandDisc} ${styles.brandDiscWhite}`} />
-        </div>
-        <span className={styles.modeBadge}>{modeLabel(config)}</span>
-      </header>
-
-      <PlayerScoreboard config={config} snapshot={snapshot} />
-      <GameStatusBanner state={state} config={config} />
-
-      <div className={styles.gameLayout}>
-        <div className={styles.boardColumn}>
-          <div className={styles.boardStage}>
-            <OthelloBoard
-              snapshot={snapshot}
-              interactive={interactive}
-              onPlay={(squareIndex) => void play(squareIndex)}
-            />
-            <GameEventOverlay state={state} config={config} />
+      <div
+        inert={resultVisible ? true : undefined}
+        aria-hidden={resultVisible ? true : undefined}
+      >
+        <header className={styles.header}>
+          <button className={styles.backButton} type="button" onClick={onExit}>
+            <span aria-hidden="true">←</span>
+            設定にもどる
+          </button>
+          <div className={styles.brand}>
+            <span className={`${styles.brandDisc} ${styles.brandDiscBlack}`} />
+            <strong>Vibe Othello</strong>
+            <span className={`${styles.brandDisc} ${styles.brandDiscWhite}`} />
           </div>
-          <p className={styles.boardHint}>
-            {interactive ? "黄色いマークをタップして石を置こう" : boardHint(state, config)}
-          </p>
-        </div>
+          <span className={styles.modeBadge}>{modeLabel(config)}</span>
+        </header>
 
-        <GameSidePanel
-          config={config}
-          state={state}
-          onRestart={() => void restart()}
-        />
+        <PlayerScoreboard config={config} snapshot={snapshot} />
+        <GameStatusBanner state={state} config={config} />
+
+        <div className={styles.gameLayout}>
+          <div className={styles.boardColumn}>
+            <div className={styles.boardStage}>
+              <OthelloBoard
+                snapshot={snapshot}
+                interactive={interactive}
+                onPlay={(squareIndex) => void play(squareIndex)}
+              />
+              <GameEventOverlay state={state} config={config} />
+            </div>
+            <p className={styles.boardHint}>
+              {interactive
+                ? "黄色いマークをタップして石を置こう"
+                : boardHint(state, config)}
+            </p>
+          </div>
+
+          <GameSidePanel
+            config={config}
+            state={state}
+            onRestart={() => void restart()}
+          />
+        </div>
       </div>
 
-      {snapshot?.result ? (
+      {resultVisible ? (
         <GameEventOverlay
           state={state}
           config={config}

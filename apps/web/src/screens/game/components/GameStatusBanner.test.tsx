@@ -37,4 +37,24 @@ describe("GameStatusBanner", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows an error even when the last snapshot is terminal", () => {
+    render(
+      <GameStatusBanner
+        config={{ mode: "twoPlayers" }}
+        state={{
+          phase: "failed",
+          snapshot: snapshot({
+            legalMoves: [],
+            hasLegalMove: false,
+            isTerminal: true,
+            result: { black: 40, white: 24, winner: "black" },
+          }),
+          error: "リセットに失敗しました",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("ゲームを準備できませんでした")).toBeInTheDocument();
+    expect(screen.getByText("リセットに失敗しました")).toBeInTheDocument();
+  });
 });
