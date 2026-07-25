@@ -142,6 +142,9 @@ leaving the deliberate CPU reveal delay and pass notice timing unchanged.
 Turn orchestration reads the latest preference without making it part of the
 Worker lifecycle, so changing the media query during a game cannot recreate the
 client or reset the current position.
+Audio playback separately consumes each active move-feedback object once,
+including moves received while sound is disabled. Changing sound or motion
+preferences therefore cannot replay feedback for the previous move.
 
 ## Boundary Data
 

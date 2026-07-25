@@ -152,6 +152,87 @@ describe("OthelloBoard move feedback", () => {
     expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledWith([0]);
   });
 
+  it("does not replay move sounds when reduced motion changes", () => {
+    const before = snapshot(initialCells(), [19]);
+    const afterCells = initialCells();
+    afterCells[19] = "black";
+    afterCells[27] = "black";
+    const after = snapshot(afterCells);
+    const { container, rerender } = render(
+      <OthelloBoard
+        snapshot={before}
+        interactive
+        soundEnabled
+        reducedMotion={false}
+        onPlay={vi.fn()}
+      />,
+    );
+
+    rerender(
+      <OthelloBoard
+        snapshot={after}
+        interactive={false}
+        soundEnabled
+        reducedMotion={false}
+        onPlay={vi.fn()}
+      />,
+    );
+    expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledOnce();
+
+    rerender(
+      <OthelloBoard
+        snapshot={after}
+        interactive={false}
+        soundEnabled
+        reducedMotion
+        onPlay={vi.fn()}
+      />,
+    );
+
+    expect(
+      container.querySelector('[data-disc-animation="color-change"]'),
+    ).toHaveAttribute("data-color-change-delay", "0");
+    expect(audioMocks.playMoveFeedbackSounds).toHaveBeenCalledOnce();
+  });
+
+  it("does not play missed move sounds when effects are enabled later", () => {
+    const before = snapshot(initialCells(), [19]);
+    const afterCells = initialCells();
+    afterCells[19] = "black";
+    afterCells[27] = "black";
+    const after = snapshot(afterCells);
+    const { rerender } = render(
+      <OthelloBoard
+        snapshot={before}
+        interactive
+        soundEnabled={false}
+        reducedMotion={false}
+        onPlay={vi.fn()}
+      />,
+    );
+
+    rerender(
+      <OthelloBoard
+        snapshot={after}
+        interactive={false}
+        soundEnabled={false}
+        reducedMotion={false}
+        onPlay={vi.fn()}
+      />,
+    );
+    rerender(
+      <OthelloBoard
+        snapshot={after}
+        interactive={false}
+        soundEnabled
+        reducedMotion={false}
+        onPlay={vi.fn()}
+      />,
+    );
+
+    expect(audioMocks.playMoveFeedbackSounds).not.toHaveBeenCalled();
+  });
+
   it("restarts the color-change animation when the same disc changes again", () => {
     const before = snapshot(initialCells(), [19]);
     const { container, rerender } = render(

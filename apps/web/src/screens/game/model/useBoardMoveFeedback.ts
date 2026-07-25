@@ -26,6 +26,9 @@ export function useBoardMoveFeedback(
 ): BoardMoveFeedback | null {
   const previousSnapshot = useRef<BoardSnapshot | null>(null);
   const [active, setActive] = useState<ActiveMoveFeedback | null>(null);
+  const playedFeedbackRef = useRef<ActiveMoveFeedback | null>(null);
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const activeFeedback = active?.snapshot === snapshot ? active.feedback : null;
   const feedback = useMemo(
     () =>
@@ -53,10 +56,21 @@ export function useBoardMoveFeedback(
   }, [snapshot]);
 
   useEffect(() => {
-    if (feedback !== null && soundEnabled) {
-      playMoveFeedbackSounds(feedback.colorChanges.map((disc) => disc.delayMs));
+    if (active === null || playedFeedbackRef.current === active) {
+      return;
     }
-  }, [feedback, soundEnabled]);
+    playedFeedbackRef.current = active;
+    if (!soundEnabled) {
+      return;
+    }
+
+    const soundFeedback = reducedMotionRef.current
+      ? collapseBoardMoveFeedbackDelays(active.feedback)
+      : active.feedback;
+    playMoveFeedbackSounds(
+      soundFeedback.colorChanges.map((disc) => disc.delayMs),
+    );
+  }, [active, soundEnabled]);
 
   return feedback;
 }
