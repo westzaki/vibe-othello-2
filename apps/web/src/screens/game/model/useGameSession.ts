@@ -13,6 +13,8 @@ import {
   type GameOperation,
 } from "./gameSessionReducer";
 
+const PASS_NOTICE_MS = 900;
+
 export function useGameSession(
   config: GameConfig,
   createClient: GameEngineClientFactory = createEngineWorkerClient,
@@ -46,6 +48,10 @@ export function useGameSession(
 
         if (!snapshot.hasLegalMove) {
           dispatch({ type: "operationStarted", operation: "pass", snapshot });
+          await wait(PASS_NOTICE_MS);
+          if (!isCurrentLifecycle(lifecycleId)) {
+            return;
+          }
           snapshot = await client.applyPass();
           continue;
         }
@@ -157,4 +163,8 @@ function errorMessage(error: unknown): string {
     return error.message;
   }
   return "ゲームエンジンで予期しないエラーが発生しました。";
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }

@@ -1,5 +1,6 @@
 import { isHumanColor, type GameConfig } from "../../domain/game";
 import { GameSidePanel } from "./components/GameSidePanel";
+import { GameEventOverlay } from "./components/GameEventOverlay";
 import { GameStatusBanner } from "./components/GameStatusBanner";
 import { OthelloBoard } from "./components/OthelloBoard";
 import { PlayerScoreboard } from "./components/PlayerScoreboard";
@@ -42,11 +43,14 @@ export function GameScreen({ config, onExit }: GameScreenProps) {
 
       <div className={styles.gameLayout}>
         <div className={styles.boardColumn}>
-          <OthelloBoard
-            snapshot={snapshot}
-            interactive={interactive}
-            onPlay={(squareIndex) => void play(squareIndex)}
-          />
+          <div className={styles.boardStage}>
+            <OthelloBoard
+              snapshot={snapshot}
+              interactive={interactive}
+              onPlay={(squareIndex) => void play(squareIndex)}
+            />
+            <GameEventOverlay state={state} config={config} />
+          </div>
           <p className={styles.boardHint}>
             {interactive ? "黄色いマークをタップして石を置こう" : boardHint(state, config)}
           </p>
@@ -56,9 +60,19 @@ export function GameScreen({ config, onExit }: GameScreenProps) {
           config={config}
           state={state}
           onRestart={() => void restart()}
-          onExit={onExit}
         />
       </div>
+
+      {snapshot?.result ? (
+        <GameEventOverlay
+          state={state}
+          config={config}
+          resultActions={{
+            onRestart: () => void restart(),
+            onExit,
+          }}
+        />
+      ) : null}
     </main>
   );
 }

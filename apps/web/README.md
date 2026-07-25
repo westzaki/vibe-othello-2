@@ -11,8 +11,10 @@ The app has separate opening and game screens connected with hash-based routing
 that works on GitHub Pages. The opening screen supports local two-player games
 and CPU games. CPU games let the human select Black or White and choose one of
 ten gradual levels. The game screen applies checked legal moves, automatically
-passes when a side has no move, automatically plays every CPU turn, and shows
-the final disc count and winner when the engine reports a terminal position.
+passes when a side has no move, automatically plays every CPU turn, keeps a
+clear in-board pass animation visible before advancing, and opens a game-style
+result overlay with the winner and final disc count when the engine reports a
+terminal position.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is

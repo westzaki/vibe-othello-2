@@ -1,6 +1,9 @@
 import { colorLabel, type GameConfig } from "../../../domain/game";
 import styles from "../GameScreen.module.css";
-import { playerLabel, resultTitle } from "../model/gamePresentation";
+import {
+  passNotice,
+  playerLabel,
+} from "../model/gamePresentation";
 import type { GameSessionState } from "../model/gameSessionReducer";
 
 interface GameStatusBannerProps {
@@ -11,20 +14,21 @@ interface GameStatusBannerProps {
 export function GameStatusBanner({ state, config }: GameStatusBannerProps) {
   const snapshot = state.snapshot;
   const result = snapshot?.result ?? null;
+
+  if (result !== null) {
+    return null;
+  }
+
   let icon = "✨";
   let message = "ゲームを準備しています…";
   let detail = "ちょっとだけ待ってね";
   let busy = true;
+  const pass = state.phase === "working" && state.operation === "pass";
 
   if (state.phase === "failed") {
     icon = "💦";
     message = "ゲームを準備できませんでした";
     detail = state.error;
-    busy = false;
-  } else if (result !== null) {
-    icon = result.winner === "draw" ? "🤝" : "🎉";
-    message = resultTitle(result);
-    detail = `黒 ${result.black} − ${result.white} 白`;
     busy = false;
   } else if (state.phase === "working") {
     if (state.operation === "cpu") {
@@ -32,9 +36,12 @@ export function GameStatusBanner({ state, config }: GameStatusBannerProps) {
       message = "CPUが考えています…";
       detail = "どこに置こうかな？";
     } else if (state.operation === "pass") {
-      icon = "↪";
-      message = "置ける場所がないのでパスします";
-      detail = "次の手番へ進みます";
+      icon = "PASS";
+      const notice = state.snapshot
+        ? passNotice(config, state.snapshot.sideToMove)
+        : { message: "パスです", detail: "次の手番へ進みます" };
+      message = notice.message;
+      detail = notice.detail;
     } else if (state.operation === "reset") {
       message = "盤面を並べ直しています…";
       detail = "新しいゲームの準備中";
@@ -51,7 +58,12 @@ export function GameStatusBanner({ state, config }: GameStatusBannerProps) {
   }
 
   return (
-    <div className={`${styles.statusBanner} ${busy ? styles.statusBusy : ""}`} aria-live="polite">
+    <div
+      className={`${styles.statusBanner} ${busy ? styles.statusBusy : ""} ${pass ? styles.statusPass : ""}`}
+      aria-hidden={pass ? true : undefined}
+      aria-live={pass ? undefined : "polite"}
+      aria-atomic="true"
+    >
       <span className={styles.statusIcon} aria-hidden="true">
         {icon}
       </span>

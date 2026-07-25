@@ -18,8 +18,22 @@ export function modeLabel(config: GameConfig): string {
   return config.mode === "cpu" ? "CPUと対戦" : "ふたりで対戦";
 }
 
-export function resultTitle(result: GameResult): string {
-  return result.winner === "draw" ? "引き分け！" : `${colorLabel(result.winner)}の勝ち！`;
+export function resultTitleForConfig(result: GameResult, config: GameConfig): string {
+  if (result.winner === "draw") {
+    return "引き分け！";
+  }
+  return `${playerLabel(config, result.winner)}（${colorLabel(result.winner)}）の勝ち！`;
+}
+
+export function passNotice(config: GameConfig, color: DiscColor): {
+  message: string;
+  detail: string;
+} {
+  const nextColor = color === "black" ? "white" : "black";
+  return {
+    message: `${playerLabel(config, color)}（${colorLabel(color)}）はパスです`,
+    detail: `置ける場所がないため、${playerLabel(config, nextColor)}（${colorLabel(nextColor)}）の手番に進みます`,
+  };
 }
 
 export function boardHint(state: GameSessionState, config: GameConfig): string {
@@ -28,6 +42,9 @@ export function boardHint(state: GameSessionState, config: GameConfig): string {
   }
   if (state.snapshot?.isTerminal) {
     return "おつかれさまでした！";
+  }
+  if (state.phase === "working" && state.operation === "pass") {
+    return "パスして次の手番へ進みます";
   }
   if (state.phase === "working" && state.operation === "cpu") {
     return "CPUが考えているよ…";

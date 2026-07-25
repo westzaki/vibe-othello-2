@@ -90,7 +90,18 @@ describe("useGameSession", () => {
       useGameSession({ mode: "twoPlayers" }, createClient),
     );
 
-    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        phase: "working",
+        operation: "pass",
+        snapshot: beforePass,
+      }),
+    );
+    expect(applyPass).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"), {
+      timeout: 2_000,
+    });
     expect(applyPass).toHaveBeenCalledOnce();
     expect(result.current.state.snapshot?.sideToMove).toBe("white");
   });
