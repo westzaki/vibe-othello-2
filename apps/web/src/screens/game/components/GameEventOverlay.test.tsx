@@ -62,7 +62,7 @@ describe("GameEventOverlay", () => {
     expect(screen.getByText("GAME OVER")).toBeInTheDocument();
     expect(screen.getByLabelText("最終スコア 黒 29、白 35")).toBeInTheDocument();
     const restart = screen.getByRole("button", { name: "↻ もう一度あそぶ" });
-    const exit = screen.getByRole("button", { name: "設定を変える" });
+    const exit = screen.getByRole("button", { name: "対戦設定を変える" });
     const background = screen.getByRole("button", { name: "背後の操作" });
     expect(restart).toHaveFocus();
 

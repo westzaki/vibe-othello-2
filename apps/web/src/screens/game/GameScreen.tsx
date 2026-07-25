@@ -10,10 +10,11 @@ import { useGameSession } from "./model/useGameSession";
 
 interface GameScreenProps {
   config: GameConfig;
+  soundEnabled: boolean;
   onExit: () => void;
 }
 
-export function GameScreen({ config, onExit }: GameScreenProps) {
+export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
   const { state, play, restart } = useGameSession(config);
   const snapshot = state.snapshot;
   const resultVisible = state.phase === "ready" && snapshot?.result !== null;
@@ -33,7 +34,7 @@ export function GameScreen({ config, onExit }: GameScreenProps) {
         <header className={styles.header}>
           <button className={styles.backButton} type="button" onClick={onExit}>
             <span aria-hidden="true">←</span>
-            設定にもどる
+            オープニングにもどる
           </button>
           <div className={styles.brand}>
             <span className={`${styles.brandDisc} ${styles.brandDiscBlack}`} />
@@ -52,6 +53,7 @@ export function GameScreen({ config, onExit }: GameScreenProps) {
               <OthelloBoard
                 snapshot={snapshot}
                 interactive={interactive}
+                soundEnabled={soundEnabled}
                 onPlay={(squareIndex) => void play(squareIndex)}
               />
               <GameEventOverlay state={state} config={config} />

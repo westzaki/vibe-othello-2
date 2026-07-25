@@ -6,11 +6,12 @@ import styles from "./OpeningScreen.module.css";
 
 interface OpeningScreenProps {
   onStart: (config: GameConfig) => void;
+  onOpenSettings: () => void;
 }
 
 type MatchMode = GameConfig["mode"];
 
-export function OpeningScreen({ onStart }: OpeningScreenProps) {
+export function OpeningScreen({ onStart, onOpenSettings }: OpeningScreenProps) {
   const [mode, setMode] = useState<MatchMode>("cpu");
   const [humanColor, setHumanColor] = useState<DiscColor>("black");
   const [difficulty, setDifficulty] = useState<CpuLevel>(1);
@@ -23,6 +24,15 @@ export function OpeningScreen({ onStart }: OpeningScreenProps) {
 
   return (
     <main className={styles.page}>
+      <button
+        className={styles.settingsButton}
+        type="button"
+        onClick={onOpenSettings}
+      >
+        <span aria-hidden="true">⚙</span>
+        設定
+      </button>
+
       <section className={styles.hero} aria-labelledby="opening-title">
         <div className={styles.logoDiscs} aria-hidden="true">
           <span className={`${styles.logoDisc} ${styles.logoDiscBlack}`}>

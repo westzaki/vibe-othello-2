@@ -6,6 +6,33 @@
   padding: 42px 0 32px;
 }
 
+.settingsButton {
+  display: flex;
+  min-width: 86px;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  margin: 0 0 -38px auto;
+  border: 2px solid #eadfce;
+  border-radius: 999px;
+  background: rgb(255 253 247 / 0.92);
+  box-shadow: 0 4px 0 #dfcfbb;
+  color: var(--color-cocoa);
+  cursor: pointer;
+  font-size: 0.83rem;
+  font-weight: 850;
+  padding: 8px 13px;
+}
+
+.settingsButton:hover {
+  transform: translateY(-1px);
+}
+
+.settingsButton span {
+  color: var(--color-pink-dark);
+  font-size: 1rem;
+}
+
 .hero {
   text-align: center;
 }
@@ -405,6 +432,10 @@
   .page {
     width: min(100% - 20px, 520px);
     padding-top: 24px;
+  }
+
+  .settingsButton {
+    margin-bottom: -20px;
   }
 
   .setupCard {

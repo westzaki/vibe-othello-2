@@ -28,10 +28,12 @@ The current app supports:
 * initial position and reset
 * legal-move display, checked move application, and checked pass
 * separate hash-routed opening and game screens
+* a hash-routed settings screen with a persistent sound-effects toggle
 * local two-player and human-versus-CPU modes
 * human Black/White selection with automatic CPU turns and automatic passes
 * ten CPU levels backed by the shared opponent profile set
 * live absolute-color disc counts and terminal winner display
+* sequential disc placement/color-change presentation with synthesized Web Audio effects
 * runtime loading of the committed default evaluation artifact
 * GitHub Pages builds containing generated WASM and copied evaluation assets
 
@@ -113,6 +115,18 @@ game screen's `useGameSession` hook owns Worker lifecycle, busy/error state, and
 the automatic pass/CPU turn loop. Screen components render serializable
 `BoardSnapshot` and summary objects only. They do not import the Emscripten
 module, inspect pointers, interpret C structs, or calculate engine rule state.
+
+The sound setting is app-level UI state persisted under a browser-local storage
+key. It defaults to enabled and fails open in memory when storage is unavailable.
+The board compares consecutive snapshots only to identify the newly occupied
+square and changed-color squares for presentation; the Worker snapshot remains
+the source of truth for which discs actually flipped. Short placement and flip
+tones are synthesized with the Web Audio API, so no audio asset is fetched.
+Before enabling the next turn, applying the next automatic action, or showing a
+terminal result, turn orchestration keeps each move snapshot visible through the
+computed end of its staggered color-change sequence.
+After CPU search returns, orchestration also keeps the pre-move snapshot visible
+for 900 ms before revealing and animating the selected move.
 
 ## Boundary Data
 

@@ -68,14 +68,20 @@
   display: block;
   width: 73%;
   aspect-ratio: 1;
+  transform-origin: center;
+}
+
+.discFace {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
   border-radius: 50%;
   box-shadow:
     inset -3px -5px 8px rgb(0 0 0 / 0.2),
     0 4px 6px rgb(36 84 62 / 0.34);
-  animation: disc-in 180ms ease-out;
 }
 
-.disc::after {
+.discFace::after {
   position: absolute;
   top: 13%;
   left: 19%;
@@ -85,6 +91,69 @@
   background: rgb(255 255 255 / 0.28);
   content: "";
   transform: rotate(-30deg);
+}
+
+.discPlaced {
+  animation: disc-place 310ms cubic-bezier(0.2, 0.9, 0.25, 1.35) both;
+}
+
+.discPlaced::before {
+  position: absolute;
+  z-index: -1;
+  inset: -13%;
+  border: 3px solid rgb(255 216 107 / 0.82);
+  border-radius: 50%;
+  content: "";
+  animation: placement-ring 300ms ease-out both;
+}
+
+.discColorChanging {
+  z-index: 1;
+  animation: disc-color-pop 330ms cubic-bezier(0.2, 0.8, 0.25, 1.25) both;
+  animation-delay: var(--color-change-delay);
+  isolation: isolate;
+  will-change: transform;
+}
+
+.discColorChanging::before {
+  position: absolute;
+  z-index: 0;
+  inset: -12%;
+  border: 3px solid rgb(255 216 107 / 0.88);
+  border-radius: 50%;
+  content: "";
+  animation: color-change-ring 330ms ease-out both;
+  animation-delay: var(--color-change-delay);
+}
+
+.discColorChanging::after {
+  position: absolute;
+  z-index: 2;
+  top: -21%;
+  right: -12%;
+  color: var(--color-yellow);
+  content: "✦";
+  font-size: 0.85rem;
+  line-height: 1;
+  text-shadow: 0 1px 0 #fff;
+  animation: color-change-sparkle 330ms ease-out both;
+  animation-delay: var(--color-change-delay);
+}
+
+.discColorOld,
+.discColorNew {
+  will-change: opacity;
+}
+
+.discColorOld {
+  animation: old-color-out 330ms linear both;
+  animation-delay: var(--color-change-delay);
+}
+
+.discColorNew {
+  opacity: 0;
+  animation: new-color-in 330ms linear both;
+  animation-delay: var(--color-change-delay);
 }
 
 .discBlack {
@@ -121,10 +190,117 @@
   background: #fff;
 }
 
-@keyframes disc-in {
-  from {
+@keyframes disc-place {
+  0% {
     opacity: 0;
-    transform: scale(0.5) rotateY(80deg);
+    transform: translateY(-42%) scale(0.56);
+  }
+
+  58% {
+    opacity: 1;
+    transform: translateY(5%) scale(1.13, 0.88);
+  }
+
+  78% {
+    transform: translateY(-4%) scale(0.96, 1.07);
+  }
+
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes placement-ring {
+  0%,
+  42% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+
+  55% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes disc-color-pop {
+  0% {
+    transform: scale(1);
+  }
+
+  42% {
+    transform: scale(0.82, 1.12);
+  }
+
+  68% {
+    transform: scale(1.1, 0.92);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes old-color-out {
+  0%,
+  38% {
+    opacity: 1;
+  }
+
+  58%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes new-color-in {
+  0%,
+  38% {
+    opacity: 0;
+  }
+
+  58%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes color-change-ring {
+  0%,
+  28% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+
+  48% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes color-change-sparkle {
+  0%,
+  40% {
+    opacity: 0;
+    transform: rotate(-20deg) scale(0.3);
+  }
+
+  62% {
+    opacity: 1;
+    transform: rotate(8deg) scale(1.15);
+  }
+
+  100% {
+    opacity: 0;
+    transform: rotate(18deg) scale(0.75);
   }
 }
 

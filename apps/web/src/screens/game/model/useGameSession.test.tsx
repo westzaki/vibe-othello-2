@@ -19,37 +19,53 @@ function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSna
 
 describe("useGameSession", () => {
   it("automatically lets CPU play Black when the human selected White", async () => {
-    const initial = snapshot("black", [19]);
-    const afterCpu = snapshot("white", [18]);
-    const cpuMove = vi.fn().mockResolvedValue({
-      snapshot: afterCpu,
-      cpuMove: {
-        sideToMoveBefore: "black",
-        kind: "move",
-        squareIndex: 19,
-        search: null,
-      },
-    });
-    const client: GameEngineClient = {
-      init: vi.fn().mockResolvedValue(initial),
-      reset: vi.fn().mockResolvedValue(initial),
-      applyMove: vi.fn(),
-      applyPass: vi.fn(),
-      cpuMove,
-      dispose: vi.fn(),
-    };
-    const createClient = () => client;
+    vi.useFakeTimers();
+    try {
+      const initial = snapshot("black", [19]);
+      const afterCpu = snapshot("white", [18]);
+      const cpuMove = vi.fn().mockResolvedValue({
+        snapshot: afterCpu,
+        cpuMove: {
+          sideToMoveBefore: "black",
+          kind: "move",
+          squareIndex: 19,
+          search: null,
+        },
+      });
+      const client: GameEngineClient = {
+        init: vi.fn().mockResolvedValue(initial),
+        reset: vi.fn().mockResolvedValue(initial),
+        applyMove: vi.fn(),
+        applyPass: vi.fn(),
+        cpuMove,
+        dispose: vi.fn(),
+      };
+      const createClient = () => client;
 
-    const { result } = renderHook(() =>
-      useGameSession(
-        { mode: "cpu", humanColor: "white", difficulty: 5 },
-        createClient,
-      ),
-    );
+      const { result } = renderHook(() =>
+        useGameSession(
+          { mode: "cpu", humanColor: "white", difficulty: 5 },
+          createClient,
+        ),
+      );
 
-    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-    expect(cpuMove).toHaveBeenCalledWith(5);
-    expect(result.current.state.snapshot?.sideToMove).toBe("white");
+      await act(async () => Promise.resolve());
+      expect(cpuMove).toHaveBeenCalledWith(5);
+      expect(result.current.state).toMatchObject({
+        phase: "working",
+        operation: "cpu",
+        snapshot: initial,
+      });
+
+      await act(async () => vi.advanceTimersByTimeAsync(899));
+      expect(result.current.state.snapshot).toBe(initial);
+
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(result.current.state.phase).toBe("ready");
+      expect(result.current.state.snapshot).toBe(afterCpu);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not call CPU in a two-player game", async () => {
@@ -70,6 +86,64 @@ describe("useGameSession", () => {
 
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
     expect(client.cpuMove).not.toHaveBeenCalled();
+  });
+
+  it("keeps the human move visible until its color-change feedback finishes", async () => {
+    const initial = snapshot("black", [19]);
+    initial.cells[27] = "white";
+    initial.cells[28] = "black";
+    initial.cells[35] = "black";
+    initial.cells[36] = "white";
+    const afterHuman = snapshot("white", [18]);
+    afterHuman.cells = [...initial.cells];
+    afterHuman.cells[19] = "black";
+    afterHuman.cells[27] = "black";
+    const afterCpu = snapshot("black", [17]);
+    const cpuMove = vi.fn().mockResolvedValue({
+      snapshot: afterCpu,
+      cpuMove: {
+        sideToMoveBefore: "white",
+        kind: "move",
+        squareIndex: 18,
+        search: null,
+      },
+    });
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+    const { result } = renderHook(() =>
+      useGameSession(
+        { mode: "cpu", humanColor: "black", difficulty: 5 },
+        createClient,
+      ),
+    );
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+
+    let playPromise: Promise<void> | undefined;
+    act(() => {
+      playPromise = result.current.play(19);
+    });
+
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        phase: "working",
+        operation: "move",
+        snapshot: afterHuman,
+      }),
+    );
+    expect(cpuMove).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await playPromise;
+    });
+    expect(cpuMove).toHaveBeenCalledOnce();
+    expect(result.current.state.snapshot).toBe(afterCpu);
   });
 
   it("automatically passes a side that has no legal move", async () => {
