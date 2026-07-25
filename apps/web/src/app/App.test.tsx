@@ -131,7 +131,7 @@ describe("App routing", () => {
       await screen.findByRole("switch", { name: "形勢バー" }),
     ).toHaveAttribute("aria-checked", "false");
 
-    await user.click(screen.getByRole("button", { name: "オープニングにもどる" }));
+    await user.click(screen.getByRole("button", { name: "戻る" }));
     await user.click(screen.getByRole("button", { name: "スタート" }));
     expect(await screen.findByTestId("evaluation-bar-visible")).toHaveTextContent(
       "false",

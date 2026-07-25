@@ -234,6 +234,52 @@ describe("useGameSession", () => {
     });
   });
 
+  it("keeps the ready evaluation when restarting the same initial position", async () => {
+    const initial = snapshot("black", [19]);
+    const initialEvaluation = evaluation(initial, 2);
+    const evaluatePosition = vi.fn().mockResolvedValue(initialEvaluation);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        { mode: "twoPlayers" },
+        { createClient, evaluationEnabled: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.restart();
+    });
+
+    expect(client.reset).toHaveBeenCalledOnce();
+    expect(result.current.state).toMatchObject({
+      phase: "ready",
+      snapshot: initial,
+    });
+    expect(result.current.evaluationState).toEqual({
+      phase: "ready",
+      evaluation: initialEvaluation,
+    });
+    expect(evaluatePosition).toHaveBeenCalledOnce();
+  });
+
   it("keeps the human move visible until its color-change feedback finishes", async () => {
     const initial = snapshot("black", [19]);
     initial.cells[27] = "white";

@@ -269,7 +269,6 @@ export function useGameSession(
 
   const restart = useCallback(async () => {
     setCoachState({ phase: "idle" });
-    setEvaluationState({ phase: "idle" });
     await runOperation("reset", (client) => client.reset());
   }, [runOperation]);
 
