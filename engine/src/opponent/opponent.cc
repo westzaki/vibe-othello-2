@@ -94,6 +94,14 @@ bool root_move_less(const search::RootMoveInfo& left, const search::RootMoveInfo
          left.move.square.index < right.move.square.index;
 }
 
+bool is_corner(board_core::Move move) noexcept {
+  if (move.kind != board_core::MoveKind::normal) {
+    return false;
+  }
+  const int index = move.square.index;
+  return index == 0 || index == 7 || index == 56 || index == 63;
+}
+
 std::size_t eligible_candidate_count(std::size_t candidate_count,
                                      SelectionConfig selection) noexcept {
   const std::size_t percentile_count = std::max<std::size_t>(
@@ -269,7 +277,9 @@ MoveResult choose_move(search::SearchSession& session, board_core::Position posi
   output.complete_candidate_set = has_complete_candidate_set(position, candidates);
   output.candidate_count = static_cast<std::uint8_t>(
       std::min<std::size_t>(std::numeric_limits<std::uint8_t>::max(), candidates.size()));
-  if (selects_best_move || !output.complete_candidate_set) {
+  // A searched-best corner is an obvious tactical opportunity at every play
+  // level. Preserve it instead of applying artificial difficulty noise.
+  if (selects_best_move || !output.complete_candidate_set || is_corner(*output.search.best_move)) {
     output.move = output.search.best_move;
     output.selected_rank = 1;
     output.status = MoveStatus::ok;
