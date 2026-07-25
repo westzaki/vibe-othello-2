@@ -10,11 +10,20 @@ memory.
 The app has separate opening and game screens connected with hash-based routing
 that works on GitHub Pages. The opening screen supports local two-player games
 and CPU games. CPU games let the human select Black or White and choose one of
-ten gradual levels. The game screen applies checked legal moves, automatically
-passes when a side has no move, automatically plays every CPU turn, keeps a
-clear in-board pass animation visible before advancing, and opens a game-style
-result overlay with the winner and final disc count when the engine reports a
-terminal position.
+ten gradual levels. A settings screen opened from the opening screen controls
+move sound effects and persists the choice in browser local storage. Opening
+selections remain intact while visiting that settings route. The game screen
+applies checked legal moves, automatically passes when a side has no move,
+automatically plays every CPU turn, animates a placed disc landing and captured
+discs popping into their new color with synchronized synthesized sound effects,
+waits for each color-change sequence before enabling the next turn or showing
+the result, holds a completed CPU choice briefly before revealing its move,
+keeps a clear in-board pass animation visible before advancing, and opens a
+game-style result overlay with the winner and final disc count when the engine
+reports a terminal position. When the operating system requests reduced motion,
+subsequent moves remove the color-change stagger and its gameplay wait together.
+Changing that preference does not restart the active game or replay the current
+move's animation or sounds.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is

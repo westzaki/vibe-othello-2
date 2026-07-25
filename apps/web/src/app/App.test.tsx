@@ -3,15 +3,40 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameConfig } from "../domain/game";
+import { SOUND_SETTING_STORAGE_KEY } from "./providers/SoundSettingsProvider";
 import App from "./App";
 
+const storedValues = new Map<string, string>();
+Object.defineProperty(window, "localStorage", {
+  configurable: true,
+  value: {
+    clear: () => storedValues.clear(),
+    getItem: (key: string) => storedValues.get(key) ?? null,
+    key: (index: number) => Array.from(storedValues.keys())[index] ?? null,
+    get length() {
+      return storedValues.size;
+    },
+    removeItem: (key: string) => storedValues.delete(key),
+    setItem: (key: string, value: string) => storedValues.set(key, value),
+  } satisfies Storage,
+});
+
 vi.mock("../screens/game/GameScreen", () => ({
-  GameScreen: ({ config, onExit }: { config: GameConfig; onExit: () => void }) => (
+  GameScreen: ({
+    config,
+    soundEnabled,
+    onExit,
+  }: {
+    config: GameConfig;
+    soundEnabled: boolean;
+    onExit: () => void;
+  }) => (
     <main>
       <h1>対戦画面</h1>
       <output data-testid="game-config">{JSON.stringify(config)}</output>
+      <output data-testid="sound-enabled">{String(soundEnabled)}</output>
       <button type="button" onClick={onExit}>
-        設定にもどる
+        オープニングにもどる
       </button>
     </main>
   ),
@@ -20,6 +45,7 @@ vi.mock("../screens/game/GameScreen", () => ({
 describe("App routing", () => {
   beforeEach(() => {
     window.history.replaceState(null, "", "/");
+    window.localStorage.clear();
   });
 
   it("carries the opening selection into the game route and returns", async () => {
@@ -36,7 +62,7 @@ describe("App routing", () => {
     );
     expect(window.location.hash).toBe("#/game");
 
-    await user.click(screen.getByRole("button", { name: "設定にもどる" }));
+    await user.click(screen.getByRole("button", { name: "オープニングにもどる" }));
     expect(await screen.findByRole("heading", { name: "Vibe Othello" })).toBeInTheDocument();
     expect(window.location.hash).toBe("#/");
   });
@@ -48,5 +74,44 @@ describe("App routing", () => {
 
     expect(await screen.findByRole("heading", { name: "Vibe Othello" })).toBeInTheDocument();
     expect(window.location.hash).toBe("#/");
+  });
+
+  it("stores the sound setting and restores it after remounting", async () => {
+    const user = userEvent.setup();
+    const firstRender = render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    expect(await screen.findByRole("heading", { name: "設定" })).toBeInTheDocument();
+    const soundSwitch = screen.getByRole("switch", { name: "効果音" });
+    expect(soundSwitch).toHaveAttribute("aria-checked", "true");
+
+    await user.click(soundSwitch);
+    expect(soundSwitch).toHaveAttribute("aria-checked", "false");
+    expect(window.localStorage.getItem(SOUND_SETTING_STORAGE_KEY)).toBe("off");
+
+    firstRender.unmount();
+    render(<App />);
+
+    expect(await screen.findByRole("switch", { name: "効果音" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  });
+
+  it("keeps the game setup draft while visiting sound settings", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("radio", { name: /白・後手/ }));
+    await user.click(screen.getByRole("radio", { name: /レベル10 チャレンジ/ }));
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    await user.click(
+      await screen.findByRole("button", { name: "オープニングにもどる" }),
+    );
+
+    expect(screen.getByRole("radio", { name: /白・後手/ })).toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: /レベル10 チャレンジ/ }),
+    ).toBeChecked();
   });
 });

@@ -1,3 +1,4 @@
+import { useReducedMotion } from "../../app/providers/ReducedMotionProvider";
 import { isHumanColor, type GameConfig } from "../../domain/game";
 import { GameSidePanel } from "./components/GameSidePanel";
 import { GameEventOverlay } from "./components/GameEventOverlay";
@@ -10,11 +11,13 @@ import { useGameSession } from "./model/useGameSession";
 
 interface GameScreenProps {
   config: GameConfig;
+  soundEnabled: boolean;
   onExit: () => void;
 }
 
-export function GameScreen({ config, onExit }: GameScreenProps) {
-  const { state, play, restart } = useGameSession(config);
+export function GameScreen({ config, soundEnabled, onExit }: GameScreenProps) {
+  const reducedMotion = useReducedMotion();
+  const { state, play, restart } = useGameSession(config, { reducedMotion });
   const snapshot = state.snapshot;
   const resultVisible = state.phase === "ready" && snapshot?.result !== null;
   const interactive =
@@ -33,7 +36,7 @@ export function GameScreen({ config, onExit }: GameScreenProps) {
         <header className={styles.header}>
           <button className={styles.backButton} type="button" onClick={onExit}>
             <span aria-hidden="true">←</span>
-            設定にもどる
+            オープニングにもどる
           </button>
           <div className={styles.brand}>
             <span className={`${styles.brandDisc} ${styles.brandDiscBlack}`} />
@@ -52,6 +55,8 @@ export function GameScreen({ config, onExit }: GameScreenProps) {
               <OthelloBoard
                 snapshot={snapshot}
                 interactive={interactive}
+                soundEnabled={soundEnabled}
+                reducedMotion={reducedMotion}
                 onPlay={(squareIndex) => void play(squareIndex)}
               />
               <GameEventOverlay state={state} config={config} />

@@ -7,28 +7,54 @@ import {
   type GameEngineClientFactory,
 } from "../../../engine/workerClient";
 import type { BoardSnapshot } from "../../../workers/protocol";
+import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import {
   gameSessionReducer,
   initialGameSessionState,
   type GameOperation,
 } from "./gameSessionReducer";
 
-const PASS_NOTICE_MS = 900;
+const PASS_NOTICE_DURATION_MS = 900;
+const CPU_MOVE_REVEAL_DELAY_MS = 900;
+
+interface GameSessionOptions {
+  createClient?: GameEngineClientFactory;
+  reducedMotion?: boolean;
+}
 
 export function useGameSession(
   config: GameConfig,
-  createClient: GameEngineClientFactory = createEngineWorkerClient,
+  {
+    createClient = createEngineWorkerClient,
+    reducedMotion = false,
+  }: GameSessionOptions = {},
 ) {
   const [state, dispatch] = useReducer(gameSessionReducer, initialGameSessionState);
   const clientRef = useRef<GameEngineClient | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const matchMode = config.mode;
   const humanColor = config.mode === "cpu" ? config.humanColor : null;
   const cpuDifficulty = config.mode === "cpu" ? config.difficulty : 5;
 
   const isCurrentLifecycle = useCallback(
     (lifecycleId: number) => lifecycleId === lifecycleIdRef.current,
+    [],
+  );
+  const waitWhileCurrent = useCallback(
+    async (milliseconds: number, lifecycleId: number) => {
+      await wait(milliseconds);
+      return isCurrentLifecycle(lifecycleId);
+    },
+    [isCurrentLifecycle],
+  );
+  const feedbackWaitDurationMs = useCallback(
+    (previous: BoardSnapshot | null, current: BoardSnapshot) =>
+      reducedMotionRef.current
+        ? 0
+        : boardMoveFeedbackDurationMs(previous, current),
     [],
   );
 
@@ -48,8 +74,7 @@ export function useGameSession(
 
         if (!snapshot.hasLegalMove) {
           dispatch({ type: "operationStarted", operation: "pass", snapshot });
-          await wait(PASS_NOTICE_MS);
-          if (!isCurrentLifecycle(lifecycleId)) {
+          if (!(await waitWhileCurrent(PASS_NOTICE_DURATION_MS, lifecycleId))) {
             return;
           }
           snapshot = await client.applyPass();
@@ -59,8 +84,24 @@ export function useGameSession(
         const cpuShouldMove = matchMode === "cpu" && snapshot.sideToMove !== humanColor;
         if (cpuShouldMove) {
           dispatch({ type: "operationStarted", operation: "cpu", snapshot });
+          const snapshotBeforeCpuMove = snapshot;
           const result = await client.cpuMove(cpuDifficulty);
+          if (!(await waitWhileCurrent(CPU_MOVE_REVEAL_DELAY_MS, lifecycleId))) {
+            return;
+          }
           snapshot = result.snapshot;
+          const moveFeedbackDurationMs = feedbackWaitDurationMs(
+            snapshotBeforeCpuMove,
+            snapshot,
+          );
+          if (moveFeedbackDurationMs > 0) {
+            dispatch({ type: "operationStarted", operation: "cpu", snapshot });
+            if (
+              !(await waitWhileCurrent(moveFeedbackDurationMs, lifecycleId))
+            ) {
+              return;
+            }
+          }
           continue;
         }
 
@@ -68,7 +109,14 @@ export function useGameSession(
         return;
       }
     },
-    [cpuDifficulty, humanColor, isCurrentLifecycle, matchMode],
+    [
+      cpuDifficulty,
+      feedbackWaitDurationMs,
+      humanColor,
+      isCurrentLifecycle,
+      matchMode,
+      waitWhileCurrent,
+    ],
   );
 
   useEffect(() => {
@@ -119,7 +167,21 @@ export function useGameSession(
       try {
         const snapshot = await request(client);
         if (isCurrentLifecycle(lifecycleId)) {
-          await settleAutomaticTurns(client, snapshot, lifecycleId);
+          const moveFeedbackDurationMs =
+            operation === "move"
+              ? feedbackWaitDurationMs(state.snapshot, snapshot)
+              : 0;
+          if (moveFeedbackDurationMs > 0) {
+            dispatch({ type: "operationStarted", operation, snapshot });
+            if (
+              !(await waitWhileCurrent(moveFeedbackDurationMs, lifecycleId))
+            ) {
+              return;
+            }
+          }
+          if (isCurrentLifecycle(lifecycleId)) {
+            await settleAutomaticTurns(client, snapshot, lifecycleId);
+          }
         }
       } catch (error) {
         if (isCurrentLifecycle(lifecycleId)) {
@@ -131,7 +193,13 @@ export function useGameSession(
         }
       }
     },
-    [isCurrentLifecycle, settleAutomaticTurns, state.snapshot],
+    [
+      isCurrentLifecycle,
+      feedbackWaitDurationMs,
+      settleAutomaticTurns,
+      state.snapshot,
+      waitWhileCurrent,
+    ],
   );
 
   const play = useCallback(

@@ -88,7 +88,7 @@ export function GameEventOverlay({
           type="button"
           onClick={resultActions.onExit}
         >
-          設定を変える
+          対戦設定を変える
         </button>
       </section>
     </div>
