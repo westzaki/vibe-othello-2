@@ -18,7 +18,6 @@ superseded routes belong under `experiments/`, not in the default reading path.
 | Search architecture | `architecture/search.md` |
 | Web app and WASM architecture | `architecture/web-app.md` |
 | Endgame architecture | `architecture/endgame.md` |
-| 20-empty endgame experiment notes | `experiments/endgame-high-empty-20.md` |
 | Evaluation architecture | `architecture/evaluation.md` |
 | Evaluation artifact architecture | `architecture/evaluation-artifacts.md` |
 | Arena and strength-gate architecture | `architecture/arena.md` |
@@ -29,4 +28,4 @@ superseded routes belong under `experiments/`, not in the default reading path.
 | Pattern label/cache operations | `../tools/pattern/labels/README.md` |
 | Progressive pattern training | `../tools/pattern/train/README.md` |
 | Evaluation artifact data policy | `../data/eval/README.md` |
-| Pattern experiment log archive | `experiments/README.md` |
+| Historical experiment archive | `experiments/README.md` |
