@@ -248,16 +248,17 @@ The hook retains the previous successfully evaluated position, the last visible
 stage, and, in CPU games, the latest consecutive pair produced by a human move.
 Before starting CPU search it evaluates the human-move position and records the
 comparison without changing the displayed evaluation or stage. After the CPU
-reply is revealed, the next human-turn position is evaluated against the last
-visible stage and updates the bar once. The human pair remains the displayed
-feedback through the CPU reply and into the next human turn. Terminal positions
-update immediately. When occupied count increases by exactly one, the adapter
-uses the previous side to move as the mover and renders an arrow-marked stage-
-change explanation. Pass-only or skipped evaluations are not attributed to one
-move. The raw heuristic value is available only in collapsed details and is
-labeled black-perspective and uncalibrated. Exact disc differences still use the
-physical `-64...+64` bar range and exact-result wording. Neither route claims
-calibrated win probability.
+reply's color-change feedback finishes and the session returns to `ready`, the
+next human-turn position is evaluated against the last visible stage and updates
+the bar once. The human pair remains the displayed feedback through the CPU
+reply and into the next human turn. Terminal positions update immediately after
+the session returns to `ready`. When occupied count increases by exactly one,
+the adapter uses the previous side to move as the mover and renders an arrow-
+marked stage-change explanation. Pass-only or skipped evaluations are not
+attributed to one move. The raw heuristic value is available only in collapsed
+details and is labeled black-perspective and uncalibrated. Exact disc
+differences still use the physical `-64...+64` bar range and exact-result
+wording. Neither route claims calibrated win probability.
 
 ## Evaluation Artifact Flow
 

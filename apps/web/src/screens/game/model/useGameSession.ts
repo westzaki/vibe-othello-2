@@ -242,6 +242,7 @@ export function useGameSession(
   const snapshot = state.snapshot;
   const positionKey = snapshot?.positionKey ?? null;
   const evaluationVisibleForPosition =
+    state.phase === "ready" &&
     snapshot !== null &&
     (matchMode === "twoPlayers" ||
       snapshot.isTerminal ||

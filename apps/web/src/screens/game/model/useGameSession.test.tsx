@@ -12,6 +12,7 @@ import type {
   BoardSnapshot,
   PositionEvaluation,
 } from "../../../workers/protocol";
+import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import { useGameSession } from "./useGameSession";
 
 function snapshot(
@@ -496,6 +497,135 @@ describe("useGameSession", () => {
       previousStage: 0,
       currentStage: -2,
     });
+  });
+
+  it("keeps the old visible bar until CPU move feedback finishes", async () => {
+    vi.useFakeTimers();
+    try {
+      const initial = snapshot("black", [19], 24);
+      initial.cells[27] = "white";
+      initial.cells[28] = "black";
+      const afterHuman = snapshot("white", [18], 25);
+      afterHuman.cells = [...initial.cells];
+      afterHuman.cells[19] = "black";
+      afterHuman.cells[27] = "black";
+      const afterCpu = snapshot("black", [17], 26);
+      afterCpu.cells = [...afterHuman.cells];
+      afterCpu.cells[18] = "white";
+      afterCpu.cells[27] = "white";
+      const initialEvaluation = evaluation(initial, 3);
+      const humanMoveEvaluation = evaluation(afterHuman, -12);
+      const cpuEvaluation = evaluation(afterCpu, 6);
+      const evaluatePosition = vi
+        .fn()
+        .mockResolvedValueOnce(initialEvaluation)
+        .mockResolvedValueOnce(humanMoveEvaluation)
+        .mockResolvedValueOnce(cpuEvaluation);
+      const cpuMove = vi.fn().mockResolvedValue({
+        snapshot: afterCpu,
+        cpuMove: {
+          sideToMoveBefore: "white",
+          kind: "move",
+          squareIndex: 18,
+          search: null,
+        },
+      });
+      const client: GameEngineClient = {
+        init: vi.fn().mockResolvedValue(initial),
+        reset: vi.fn().mockResolvedValue(initial),
+        applyMove: vi.fn().mockResolvedValue(afterHuman),
+        applyPass: vi.fn(),
+        cpuMove,
+        analyzeCoach: vi.fn(),
+        evaluatePosition,
+        dispose: vi.fn(),
+      };
+      const createClient = () => client;
+      const { result } = renderHook(() =>
+        useGameSession(
+          {
+            mode: "cpu",
+            humanColor: "black",
+            difficulty: 5,
+            coachEnabled: false,
+          },
+          { createClient, evaluationEnabled: true, reducedMotion: false },
+        ),
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      });
+
+      let playPromise: Promise<void> | undefined;
+      act(() => {
+        playPromise = result.current.play(19);
+      });
+      await act(async () => Promise.resolve());
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(
+          boardMoveFeedbackDurationMs(initial, afterHuman),
+        );
+      });
+      expect(cpuMove).toHaveBeenCalledOnce();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(900);
+      });
+      expect(result.current.state).toMatchObject({
+        phase: "working",
+        operation: "cpu",
+        snapshot: afterCpu,
+      });
+      expect(evaluatePosition).toHaveBeenCalledTimes(2);
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      });
+
+      const cpuFeedbackDurationMs = boardMoveFeedbackDurationMs(
+        afterHuman,
+        afterCpu,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(cpuFeedbackDurationMs - 1);
+      });
+      expect(result.current.state.phase).toBe("working");
+      expect(evaluatePosition).toHaveBeenCalledTimes(2);
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+        await Promise.resolve();
+      });
+      expect(result.current.state).toMatchObject({
+        phase: "ready",
+        snapshot: afterCpu,
+      });
+      await act(async () => {
+        await playPromise;
+        await Promise.resolve();
+      });
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: cpuEvaluation,
+        stage: 1,
+      });
+      expect(evaluatePosition).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the ready evaluation when restarting the same initial position", async () => {
