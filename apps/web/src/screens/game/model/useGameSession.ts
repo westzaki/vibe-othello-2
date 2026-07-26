@@ -22,9 +22,7 @@ import {
   initialGameSessionState,
   type GameOperation,
 } from "./gameSessionReducer";
-
-const PASS_NOTICE_DURATION_MS = 900;
-const CPU_MOVE_REVEAL_DELAY_MS = 900;
+import { orchestrateGameTurns } from "./gameTurnOrchestrator";
 
 interface GameSessionOptions {
   createClient?: GameEngineClientFactory;
@@ -131,61 +129,27 @@ export function useGameSession(
       initialSnapshot: BoardSnapshot,
       lifecycleId: number,
     ) => {
-      let snapshot = initialSnapshot;
-
-      while (isCurrentLifecycle(lifecycleId)) {
-        if (snapshot.isTerminal) {
+      await orchestrateGameTurns({
+        client,
+        initialSnapshot,
+        matchMode,
+        humanColor,
+        cpuDifficulty,
+        evaluationEnabled,
+        isActive: () => isCurrentLifecycle(lifecycleId),
+        waitWhileActive: (milliseconds) =>
+          waitWhileCurrent(milliseconds, lifecycleId),
+        feedbackDurationMs: feedbackWaitDurationMs,
+        acceptEvaluation: (evaluation, expectedPositionKey) => {
+          acceptEvaluation(evaluation, expectedPositionKey, false);
+        },
+        operationStarted: (operation, snapshot) => {
+          dispatch({ type: "operationStarted", operation, snapshot });
+        },
+        snapshotReady: (snapshot) => {
           dispatch({ type: "snapshotReady", snapshot });
-          return;
-        }
-
-        if (!snapshot.hasLegalMove) {
-          dispatch({ type: "operationStarted", operation: "pass", snapshot });
-          if (!(await waitWhileCurrent(PASS_NOTICE_DURATION_MS, lifecycleId))) {
-            return;
-          }
-          snapshot = await client.applyPass();
-          continue;
-        }
-
-        const cpuShouldMove = matchMode === "cpu" && snapshot.sideToMove !== humanColor;
-        if (cpuShouldMove) {
-          dispatch({ type: "operationStarted", operation: "cpu", snapshot });
-          if (evaluationEnabled) {
-            try {
-              const evaluation = await client.evaluatePosition();
-              if (!isCurrentLifecycle(lifecycleId)) {
-                return;
-              }
-              acceptEvaluation(evaluation, snapshot.positionKey, false);
-            } catch {
-              // Background feedback is optional; CPU play and the last visible bar continue.
-            }
-          }
-          const snapshotBeforeCpuMove = snapshot;
-          const result = await client.cpuMove(cpuDifficulty);
-          if (!(await waitWhileCurrent(CPU_MOVE_REVEAL_DELAY_MS, lifecycleId))) {
-            return;
-          }
-          snapshot = result.snapshot;
-          const moveFeedbackDurationMs = feedbackWaitDurationMs(
-            snapshotBeforeCpuMove,
-            snapshot,
-          );
-          if (moveFeedbackDurationMs > 0) {
-            dispatch({ type: "operationStarted", operation: "cpu", snapshot });
-            if (
-              !(await waitWhileCurrent(moveFeedbackDurationMs, lifecycleId))
-            ) {
-              return;
-            }
-          }
-          continue;
-        }
-
-        dispatch({ type: "snapshotReady", snapshot });
-        return;
-      }
+        },
+      });
     },
     [
       acceptEvaluation,
