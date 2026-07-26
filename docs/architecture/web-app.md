@@ -96,18 +96,19 @@ not construct a placeholder CPU difficulty or run difficulty selection.
 ### Engine Worker
 
 `apps/web/src/workers/engine.worker.ts` is the transport entrypoint. It owns the
-Worker message listener, serialized mutation queue, concurrent position
-evaluation dispatch, and request/response envelope conversion. It does not
-own the live engine session or interpret board commands.
+Worker message listener and request/response envelope conversion. It does not
+own the live engine session, queue requests, or interpret board commands.
 
-`engineWorkerRuntime.ts` owns the live `WasmCore`, current position, loaded
-default evaluator, per-game random seed, difficulty profile lookup, and command
-dispatch. It dynamically imports the generated Emscripten module using Vite's
-`BASE_URL`, fetches evaluation assets from the same base, converts C/WASM
-results into serializable domain snapshots, and validates a searched move
-against the pre-move legal mask before applying it. The runtime has no
-`postMessage` or Worker-global dependency, so session behavior is directly
-testable with an injected core loader and seed source.
+The `EngineRuntime` class in `engineWorkerRuntime.ts` owns the serialized
+mutation queue, concurrent position-evaluation dispatch, live `WasmCore`,
+current position, loaded default evaluator, per-game random seed, difficulty
+profile lookup, and command dispatch. It dynamically imports the generated
+Emscripten module using Vite's `BASE_URL`, fetches evaluation assets from the
+same base, converts C/WASM results into serializable domain snapshots, and
+validates a searched move against the pre-move legal mask before applying it.
+The runtime has no `postMessage` or Worker-global dependency, so reset, queue
+recovery, seed/ply reset, and artifact-load failure behavior are directly
+testable with injected loaders and a seed source.
 
 The Worker runtime is the only app layer that calls `WasmCore`.
 
@@ -142,13 +143,15 @@ Worker fails or is disposed.
 
 The React app uses a hash router for the opening and game screens. A small game
 flow provider owns only the configuration that crosses the route boundary. The
-game screen's `useGameSession` hook owns Worker lifecycle plus game, coach, and
-evaluation UI state. The React-independent `gameTurnOrchestrator.ts` owns the
-automatic pass/CPU turn loop, CPU reveal delay, move-feedback wait, and
-lifecycle cancellation checks through explicit callbacks. Screen components
-render serializable `BoardSnapshot` and summary objects only. They do not
-import the Emscripten module, inspect pointers, interpret C structs, or
-calculate engine rule state.
+game screen's `useGameSession` hook owns Worker lifecycle plus game and
+evaluation UI state, and composes the dedicated progression and coach hooks.
+The React-independent `gameTurnOrchestrator.ts` owns the
+automatic pass/CPU turn scheduler, CPU reveal delay, move-feedback wait, and
+lifecycle cancellation checks through explicit callbacks. `useCoachRequest.ts`
+owns coach request eligibility, exclusive-operation locking, lifecycle checks,
+and position-key freshness validation. Screen components render serializable
+`BoardSnapshot` and summary objects only. They do not import the Emscripten
+module, inspect pointers, interpret C structs, or calculate engine rule state.
 
 The opening screen stores `coachEnabled` only in CPU-game configuration. The
 coach option and controls are absent from local two-player games. Disabling the
@@ -394,8 +397,9 @@ The implemented boundaries are checked at several levels:
 * Emscripten Node smokes load the generated module and exercise raw ABI calls
 * `WasmCore` Node smokes cover board operations, artifact loading, evaluation,
   and bounded search
-* Web unit tests exercise the Worker runtime independently from `postMessage`
-  and the automatic turn orchestrator independently from React
+* Web unit tests exercise runtime queue/reset/seed/artifact behavior without a
+  Worker, automatic turn scheduling without React, and coach freshness through
+  its dedicated hook
 * Web CI typechecks and builds React/Vite with generated runtime assets
 * Pages CI verifies the output contains the module, WASM binary, and a complete
   copied default artifact

@@ -32,7 +32,7 @@ type GeneratedModuleImport =
     };
 
 type PositionEvaluationResult = { evaluation: PositionEvaluation };
-export type EngineWorkerDispatchResult =
+export type EngineDispatchResult =
   | BoardSnapshot
   | CpuMoveResult
   | CoachAnalysisResult
@@ -40,13 +40,19 @@ export type EngineWorkerDispatchResult =
 
 type JsonObject = Record<string, unknown>;
 
-export interface EngineWorkerRuntimeOptions {
+export interface EngineRuntimeOptions {
   loadCore?: () => Promise<WasmCore>;
+  loadEvaluationArtifact?: (
+    engine: WasmCore,
+  ) => Promise<WasmEvaluationArtifact>;
   newGameSeed?: () => bigint;
 }
 
-export class EngineWorkerRuntime {
+export class EngineRuntime {
   private readonly loadCore: () => Promise<WasmCore>;
+  private readonly loadEvaluationArtifact: (
+    engine: WasmCore,
+  ) => Promise<WasmEvaluationArtifact>;
   private readonly newGameSeed: () => bigint;
   private core: WasmCore | null = null;
   private currentPosition: WasmPosition | null = null;
@@ -54,17 +60,35 @@ export class EngineWorkerRuntime {
   private defaultEvaluationArtifactPromise: Promise<WasmEvaluationArtifact> | null = null;
   private gameSeed: bigint;
   private gamePly = 0;
+  private requestQueue: Promise<void> = Promise.resolve();
 
   constructor({
     loadCore = loadCoreFromAssets,
+    loadEvaluationArtifact = loadDefaultEvaluationArtifact,
     newGameSeed = createGameSeed,
-  }: EngineWorkerRuntimeOptions = {}) {
+  }: EngineRuntimeOptions = {}) {
     this.loadCore = loadCore;
+    this.loadEvaluationArtifact = loadEvaluationArtifact;
     this.newGameSeed = newGameSeed;
     this.gameSeed = this.newGameSeed();
   }
 
-  async dispatch(request: EngineRequestPayload): Promise<EngineWorkerDispatchResult> {
+  dispatch(request: EngineRequestPayload): Promise<EngineDispatchResult> {
+    if (request.command === "evaluatePosition") {
+      return this.execute(request);
+    }
+
+    const result = this.requestQueue.then(() => this.execute(request));
+    this.requestQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  private async execute(
+    request: EngineRequestPayload,
+  ): Promise<EngineDispatchResult> {
     switch (request.command) {
       case "init":
         return this.initialize();
@@ -261,7 +285,7 @@ export class EngineWorkerRuntime {
     }
 
     if (this.defaultEvaluationArtifactPromise === null) {
-      this.defaultEvaluationArtifactPromise = loadDefaultEvaluationArtifact(engine)
+      this.defaultEvaluationArtifactPromise = this.loadEvaluationArtifact(engine)
         .then((artifact) => {
           this.defaultEvaluationArtifact = artifact;
           return artifact;
