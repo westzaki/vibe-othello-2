@@ -150,9 +150,12 @@ score(position) = round((bias[phase] + sum(weight[phase][pattern_id][pattern_ind
 ```
 
 The evaluator consumes a runtime-owned pattern set definition and loaded weight
-tables. The pattern set defines the ordered patterns, cell order, symmetry
-policy, phase mapping policy, table sizes, and score unit expected by runtime
-code. Loaded weights provide the immutable numeric data for that exact runtime
+tables. One internal runtime pattern catalog owns each pattern id, ordered board
+instances, cell order, and symmetry policy. Public `PatternSet` schemas and
+`PatternFeatureSet` evaluator layouts are both projections of that catalog; the
+schema's canonical square list is the first ordered runtime instance. Loaded
+weights provide the immutable numeric data for that exact runtime contract.
+Phase mapping, table sizes, and score units remain part of the weight artifact
 contract.
 
 The evaluator should:

@@ -70,6 +70,23 @@ void require_schema_error(const PatternDefinition& pattern, PatternSchemaValidat
   REQUIRE(result.error == error);
 }
 
+void require_catalog_projection(const PatternSet& pattern_set,
+                                const PatternFeatureSet& feature_set) {
+  REQUIRE(feature_set.id == pattern_set.id);
+  REQUIRE(feature_set.tables.size() == pattern_set.patterns.size());
+  for (std::size_t index = 0; index < pattern_set.patterns.size(); ++index) {
+    const PatternDefinition& definition = pattern_set.patterns[index];
+    const PatternFeatureTable& table = feature_set.tables[index];
+    REQUIRE(table.pattern_id == definition.id);
+    REQUIRE(table.pattern_length == definition.length);
+    REQUIRE_FALSE(table.instances.empty());
+    REQUIRE(table.instances.front() == definition.squares);
+    for (const std::vector<board_core::Square>& instance : table.instances) {
+      REQUIRE(instance.size() == definition.length);
+    }
+  }
+}
+
 } // namespace
 
 TEST_CASE("fixed pattern-set fixture validates edge and corner schemas",
@@ -111,6 +128,7 @@ TEST_CASE("buro-lite pattern set defines wider raw production-ish families",
   const PatternSet& pattern_set = buro_lite_pattern_set();
   const PatternFeatureSet feature_set = buro_lite_pattern_feature_set();
 
+  require_catalog_projection(pattern_set, feature_set);
   REQUIRE(pattern_set.id == "pattern-v1-buro-lite");
   REQUIRE(feature_set.id == pattern_set.id);
   REQUIRE(pattern_set.patterns.size() == 6);
@@ -146,6 +164,7 @@ TEST_CASE("endgame-lite pattern set adds bounded late-phase families after buro-
   const PatternSet& pattern_set = endgame_lite_pattern_set();
   const PatternFeatureSet feature_set = endgame_lite_pattern_feature_set();
 
+  require_catalog_projection(pattern_set, feature_set);
   REQUIRE(pattern_set.id == "pattern-v2-endgame-lite");
   REQUIRE(feature_set.id == pattern_set.id);
   REQUIRE(pattern_set.patterns.size() == 11);
@@ -185,6 +204,7 @@ TEST_CASE("line-complete pattern set adds the missing inner lines and short diag
   const PatternSet& pattern_set = line_complete_pattern_set();
   const PatternFeatureSet feature_set = line_complete_pattern_feature_set();
 
+  require_catalog_projection(pattern_set, feature_set);
   REQUIRE(pattern_set.id == "pattern-v3-line-complete");
   REQUIRE(feature_set.id == pattern_set.id);
   REQUIRE(pattern_set.patterns.size() == 16);
