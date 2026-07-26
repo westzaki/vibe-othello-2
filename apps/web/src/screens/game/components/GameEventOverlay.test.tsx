@@ -19,27 +19,43 @@ function terminalSnapshot(): BoardSnapshot {
 }
 
 describe("GameEventOverlay", () => {
-  it("announces a pass over the board", () => {
+  it("keeps the pass dialog open until OK is pressed", async () => {
+    const user = userEvent.setup();
+    const onConfirmPass = vi.fn();
     render(
-      <GameEventOverlay
-        config={{ mode: "twoPlayers" }}
-        state={{
-          phase: "working",
-          operation: "pass",
-          snapshot: {
-            ...terminalSnapshot(),
-            sideToMove: "black",
-            isTerminal: false,
-            result: null,
-          },
-          error: null,
-        }}
-      />,
+      <>
+        <button type="button">背後の操作</button>
+        <GameEventOverlay
+          config={{ mode: "twoPlayers" }}
+          state={{
+            phase: "working",
+            operation: "pass",
+            snapshot: {
+              ...terminalSnapshot(),
+              sideToMove: "black",
+              isTerminal: false,
+              result: null,
+            },
+            error: null,
+          }}
+          onConfirmPass={onConfirmPass}
+        />
+      </>,
     );
 
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("PASS");
-    expect(alert).toHaveTextContent("プレイヤー1（黒）はパス");
+    const dialog = screen.getByRole("dialog", {
+      name: "プレイヤー1（黒）はパス",
+    });
+    expect(dialog).toHaveTextContent("PASS");
+    expect(onConfirmPass).not.toHaveBeenCalled();
+    const confirm = screen.getByRole("button", { name: "OK" });
+    expect(confirm).toHaveFocus();
+
+    await user.tab();
+    expect(confirm).toHaveFocus();
+
+    await user.click(confirm);
+    expect(onConfirmPass).toHaveBeenCalledOnce();
   });
 
   it("shows the winner and final score in a modal game result", async () => {

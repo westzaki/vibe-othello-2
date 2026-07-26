@@ -13,6 +13,7 @@ interface GameScreenProps {
   config: GameConfig;
   soundEnabled: boolean;
   evaluationBarVisible: boolean;
+  undoEnabled: boolean;
   onExit: () => void;
 }
 
@@ -20,6 +21,7 @@ export function GameScreen({
   config,
   soundEnabled,
   evaluationBarVisible,
+  undoEnabled,
   onExit,
 }: GameScreenProps) {
   const reducedMotion = useReducedMotion();
@@ -27,10 +29,11 @@ export function GameScreen({
     state,
     coachState,
     evaluationState,
-    latestEvaluationComparison,
-    lastHumanMoveEvaluationComparison,
     play,
     restart,
+    undo,
+    canUndo,
+    confirmPass,
     askCoach,
   } = useGameSession(config, {
     reducedMotion,
@@ -41,10 +44,6 @@ export function GameScreen({
     evaluationState.phase === "ready" ? evaluationState.evaluation : null;
   const evaluationStage =
     evaluationState.phase === "ready" ? evaluationState.stage : null;
-  const evaluationComparison =
-    config.mode === "cpu" && lastHumanMoveEvaluationComparison !== null
-      ? lastHumanMoveEvaluationComparison
-      : latestEvaluationComparison;
   const resultVisible = state.phase === "ready" && snapshot?.result !== null;
   const humanTurn =
     snapshot !== null &&
@@ -83,6 +82,22 @@ export function GameScreen({
             <span className={styles.modeBadge}>
               {config.mode === "cpu" ? `CPU・Lv${config.difficulty}` : "ふたり"}
             </span>
+            {undoEnabled ? (
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="待った"
+                title="待った"
+                disabled={
+                  !canUndo ||
+                  state.phase !== "ready" ||
+                  coachState.phase === "analyzing"
+                }
+                onClick={() => void undo()}
+              >
+                <span aria-hidden="true">↶</span>
+              </button>
+            ) : null}
             <button
               className={styles.iconButton}
               type="button"
@@ -110,7 +125,7 @@ export function GameScreen({
             config={config}
             evaluation={evaluation}
             stage={evaluationStage}
-            comparison={evaluationComparison}
+            comparison={null}
             loading={evaluationState.phase === "loading"}
             failed={evaluationState.phase === "failed"}
           />
@@ -125,7 +140,11 @@ export function GameScreen({
             onPlay={(squareIndex) => void play(squareIndex)}
           />
           <GameStatusBanner state={state} />
-          <GameEventOverlay state={state} config={config} />
+          <GameEventOverlay
+            state={state}
+            config={config}
+            onConfirmPass={confirmPass}
+          />
         </div>
 
         {config.mode === "cpu" && config.coachEnabled ? (
@@ -145,6 +164,9 @@ export function GameScreen({
           config={config}
           resultActions={{
             onRestart: () => void restart(),
+            ...(undoEnabled && canUndo
+              ? { onUndo: () => void undo() }
+              : {}),
             onExit,
           }}
         />

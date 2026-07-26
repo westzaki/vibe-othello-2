@@ -90,11 +90,15 @@ it("keeps engine session state behind the worker transport boundary", async () =
   const moved = boardSnapshot(
     await runtime.dispatch({ command: "applyMove", squareIndex: 19 }),
   );
+  const undone = boardSnapshot(
+    await runtime.dispatch({ command: "undo" }),
+  );
   const reset = boardSnapshot(
     await runtime.dispatch({ command: "reset" }),
   );
 
   expect(initialized.positionKey).not.toBe(moved.positionKey);
+  expect(undone.positionKey).toBe(initialized.positionKey);
   expect(reset.positionKey).toBe(initialized.positionKey);
   expect(applyMove).toHaveBeenCalledWith(initialPosition, 19);
   expect(initialPositionFactory).toHaveBeenCalledTimes(2);
@@ -211,4 +215,53 @@ it("retries artifact loading after a failure without poisoning the queue", async
   });
 
   expect(loadEvaluationArtifact).toHaveBeenCalledTimes(2);
+});
+
+it("undoes a CPU round back to the requested human side", async () => {
+  const afterHumanMove: WasmPosition = {
+    player: 1n << 19n,
+    opponent: (1n << 27n) | (1n << 28n),
+    sideToMove: "white",
+  };
+  const afterCpuMove: WasmPosition = {
+    player: 1n << 18n,
+    opponent: (1n << 19n) | (1n << 28n),
+    sideToMove: "black",
+  };
+  const queryPosition = vi.fn((position: WasmPosition): WasmPositionQuery => ({
+    legalMoves:
+      position.sideToMove === "black" ? 1n << 19n : 1n << 18n,
+    hasLegalMove: true,
+    isTerminal: false,
+  }));
+  const applyMove = vi.fn((position: WasmPosition): WasmApplyMoveResult => {
+    const nextPosition =
+      position.sideToMove === "black" ? afterHumanMove : afterCpuMove;
+    return {
+      position: nextPosition,
+      flipped: 0n,
+      ...queryPosition(nextPosition),
+    };
+  });
+  const engine = {
+    initialPosition: vi.fn(() => initialPosition),
+    queryPosition,
+    applyMove,
+  } as unknown as WasmCore;
+  const runtime = new EngineRuntime({
+    loadCore: async () => engine,
+    newGameSeed: () => 7n,
+  });
+
+  const initial = boardSnapshot(await runtime.dispatch({ command: "init" }));
+  await runtime.dispatch({ command: "applyMove", squareIndex: 19 });
+  await runtime.dispatch({ command: "applyMove", squareIndex: 18 });
+  const undone = boardSnapshot(
+    await runtime.dispatch({ command: "undo", targetSideToMove: "black" }),
+  );
+
+  expect(undone.positionKey).toBe(initial.positionKey);
+  await expect(
+    runtime.dispatch({ command: "undo", targetSideToMove: "black" }),
+  ).rejects.toThrow("There is no move to undo.");
 });

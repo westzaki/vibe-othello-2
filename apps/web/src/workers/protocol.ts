@@ -119,6 +119,10 @@ export type EngineRequestPayload =
       command: "applyPass";
     }
   | {
+      command: "undo";
+      targetSideToMove?: DiscColor;
+    }
+  | {
       command: "cpuMove";
       difficulty: CpuLevel;
     }

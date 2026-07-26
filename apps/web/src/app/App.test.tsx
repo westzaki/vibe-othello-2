@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameConfig } from "../domain/game";
 import { EVALUATION_BAR_SETTING_STORAGE_KEY } from "./providers/EvaluationBarSettingsProvider";
 import { SOUND_SETTING_STORAGE_KEY } from "./providers/SoundSettingsProvider";
+import { UNDO_SETTING_STORAGE_KEY } from "./providers/UndoSettingsProvider";
 import App from "./App";
 
 const storedValues = new Map<string, string>();
@@ -27,11 +28,13 @@ vi.mock("../screens/game/GameScreen", () => ({
     config,
     soundEnabled,
     evaluationBarVisible,
+    undoEnabled,
     onExit,
   }: {
     config: GameConfig;
     soundEnabled: boolean;
     evaluationBarVisible: boolean;
+    undoEnabled: boolean;
     onExit: () => void;
   }) => (
     <main>
@@ -41,6 +44,7 @@ vi.mock("../screens/game/GameScreen", () => ({
       <output data-testid="evaluation-bar-visible">
         {String(evaluationBarVisible)}
       </output>
+      <output data-testid="undo-enabled">{String(undoEnabled)}</output>
       <button type="button" onClick={onExit}>
         オープニングにもどる
       </button>
@@ -136,6 +140,30 @@ describe("App routing", () => {
     expect(await screen.findByTestId("evaluation-bar-visible")).toHaveTextContent(
       "false",
     );
+  });
+
+  it("stores the undo setting and passes it to the game", async () => {
+    const user = userEvent.setup();
+    const firstRender = render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    const undoSwitch = await screen.findByRole("switch", { name: "待った" });
+    expect(undoSwitch).toHaveAttribute("aria-checked", "true");
+
+    await user.click(undoSwitch);
+    expect(undoSwitch).toHaveAttribute("aria-checked", "false");
+    expect(window.localStorage.getItem(UNDO_SETTING_STORAGE_KEY)).toBe("off");
+
+    firstRender.unmount();
+    render(<App />);
+    expect(await screen.findByRole("switch", { name: "待った" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+
+    await user.click(screen.getByRole("button", { name: "戻る" }));
+    await user.click(screen.getByRole("button", { name: "スタート" }));
+    expect(await screen.findByTestId("undo-enabled")).toHaveTextContent("false");
   });
 
   it("keeps the game setup draft while visiting sound settings", async () => {

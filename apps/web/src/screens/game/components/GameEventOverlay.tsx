@@ -7,6 +7,7 @@ import type { GameSessionState } from "../model/gameSessionReducer";
 
 interface ResultActions {
   onRestart: () => void;
+  onUndo?: () => void;
   onExit: () => void;
 }
 
@@ -14,12 +15,14 @@ interface GameEventOverlayProps {
   state: GameSessionState;
   config: GameConfig;
   resultActions?: ResultActions;
+  onConfirmPass?: () => void;
 }
 
 export function GameEventOverlay({
   state,
   config,
   resultActions,
+  onConfirmPass,
 }: GameEventOverlayProps) {
   const snapshot = state.snapshot;
   const passing = state.phase === "working" && state.operation === "pass";
@@ -27,11 +30,25 @@ export function GameEventOverlay({
   if (passing && snapshot !== null && resultActions === undefined) {
     const notice = passNotice(config, snapshot.sideToMove);
     return (
-      <div className={styles.passOverlay} role="alert" aria-atomic="true">
-        <div className={styles.passAnnouncement}>
+      <div className={styles.passOverlay}>
+        <section
+          className={styles.passAnnouncement}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pass-dialog-title"
+          onKeyDown={keepFocusInDialog}
+        >
           <span className={styles.passLabel}>PASS</span>
-          <strong>{notice}</strong>
-        </div>
+          <strong id="pass-dialog-title">{notice}</strong>
+          <button
+            className={styles.passConfirmButton}
+            type="button"
+            autoFocus
+            onClick={onConfirmPass}
+          >
+            OK
+          </button>
+        </section>
       </div>
     );
   }
@@ -48,7 +65,7 @@ export function GameEventOverlay({
         role="dialog"
         aria-modal="true"
         aria-labelledby="game-result-title"
-        onKeyDown={keepFocusInResult}
+        onKeyDown={keepFocusInDialog}
       >
         <div className={styles.confetti} aria-hidden="true">
           <i />
@@ -79,6 +96,15 @@ export function GameEventOverlay({
         >
           ↻ もう一度
         </button>
+        {resultActions.onUndo ? (
+          <button
+            className={styles.undoResultButton}
+            type="button"
+            onClick={resultActions.onUndo}
+          >
+            ↶ 待った
+          </button>
+        ) : null}
         <button
           className={styles.secondaryResultButton}
           type="button"
@@ -91,7 +117,7 @@ export function GameEventOverlay({
   );
 }
 
-function keepFocusInResult(event: KeyboardEvent<HTMLElement>) {
+function keepFocusInDialog(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== "Tab") {
     return;
   }

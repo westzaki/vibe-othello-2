@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardSnapshot, CoachAnalysis } from "../../workers/protocol";
@@ -79,10 +80,11 @@ describe("GameScreen coach integration", () => {
       state: { phase: "ready", snapshot, error: null },
       coachState: { phase: "ready", analysis },
       evaluationState: { phase: "idle" },
-      latestEvaluationComparison: null,
-      lastHumanMoveEvaluationComparison: null,
       play: vi.fn(),
       restart: vi.fn(),
+      undo: vi.fn(),
+      canUndo: false,
+      confirmPass: vi.fn(),
       askCoach: vi.fn(),
     });
 
@@ -91,6 +93,7 @@ describe("GameScreen coach integration", () => {
         config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: true }}
         soundEnabled
         evaluationBarVisible
+        undoEnabled
         onExit={vi.fn()}
       />,
     );
@@ -107,10 +110,11 @@ describe("GameScreen coach integration", () => {
       state: { phase: "ready", snapshot, error: null },
       coachState: { phase: "analyzing" },
       evaluationState: { phase: "idle" },
-      latestEvaluationComparison: null,
-      lastHumanMoveEvaluationComparison: null,
       play: vi.fn(),
       restart: vi.fn(),
+      undo: vi.fn(),
+      canUndo: false,
+      confirmPass: vi.fn(),
       askCoach: vi.fn(),
     });
 
@@ -119,6 +123,7 @@ describe("GameScreen coach integration", () => {
         config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: true }}
         soundEnabled
         evaluationBarVisible
+        undoEnabled
         onExit={vi.fn()}
       />,
     );
@@ -136,10 +141,11 @@ describe("GameScreen coach integration", () => {
       },
       coachState: { phase: "idle" },
       evaluationState: { phase: "idle" },
-      latestEvaluationComparison: null,
-      lastHumanMoveEvaluationComparison: null,
       play: vi.fn(),
       restart: vi.fn(),
+      undo: vi.fn(),
+      canUndo: false,
+      confirmPass: vi.fn(),
       askCoach: vi.fn(),
     });
 
@@ -148,6 +154,7 @@ describe("GameScreen coach integration", () => {
         config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
         soundEnabled
         evaluationBarVisible={false}
+        undoEnabled
         onExit={vi.fn()}
       />,
     );
@@ -157,15 +164,56 @@ describe("GameScreen coach integration", () => {
     );
   });
 
+  it("offers undo only when the setting is enabled", async () => {
+    const user = userEvent.setup();
+    const undo = vi.fn();
+    useGameSessionMock.mockReturnValue({
+      state: { phase: "ready", snapshot, error: null },
+      coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
+      play: vi.fn(),
+      restart: vi.fn(),
+      undo,
+      canUndo: true,
+      confirmPass: vi.fn(),
+      askCoach: vi.fn(),
+    });
+
+    const rendered = render(
+      <GameScreen
+        config={{ mode: "twoPlayers" }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "待った" }));
+    expect(undo).toHaveBeenCalledOnce();
+
+    rendered.rerender(
+      <GameScreen
+        config={{ mode: "twoPlayers" }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled={false}
+        onExit={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "待った" })).not.toBeInTheDocument();
+  });
+
   it("does not show coach controls when coach mode is off", () => {
     useGameSessionMock.mockReturnValue({
       state: { phase: "ready", snapshot, error: null },
       coachState: { phase: "idle" },
       evaluationState: { phase: "idle" },
-      latestEvaluationComparison: null,
-      lastHumanMoveEvaluationComparison: null,
       play: vi.fn(),
       restart: vi.fn(),
+      undo: vi.fn(),
+      canUndo: false,
+      confirmPass: vi.fn(),
       askCoach: vi.fn(),
     });
 
@@ -174,6 +222,7 @@ describe("GameScreen coach integration", () => {
         config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
         soundEnabled
         evaluationBarVisible
+        undoEnabled
         onExit={vi.fn()}
       />,
     );

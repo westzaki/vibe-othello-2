@@ -5,6 +5,8 @@ interface SettingsScreenProps {
   onSoundEnabledChange: (enabled: boolean) => void;
   evaluationBarVisible: boolean;
   onEvaluationBarVisibleChange: (visible: boolean) => void;
+  undoEnabled: boolean;
+  onUndoEnabledChange: (enabled: boolean) => void;
   onBack: () => void;
 }
 
@@ -13,6 +15,8 @@ export function SettingsScreen({
   onSoundEnabledChange,
   evaluationBarVisible,
   onEvaluationBarVisibleChange,
+  undoEnabled,
+  onUndoEnabledChange,
   onBack,
 }: SettingsScreenProps) {
   return (
@@ -61,6 +65,24 @@ export function SettingsScreen({
             label="形勢バー"
             enabled={evaluationBarVisible}
             onChange={onEvaluationBarVisibleChange}
+          />
+        </section>
+
+        <section
+          className={styles.settingsCard}
+          aria-labelledby="undo-setting-title"
+        >
+          <div className={styles.settingCopy}>
+            <span className={styles.settingIcon} aria-hidden="true">
+              ↶
+            </span>
+            <h2 id="undo-setting-title">待った</h2>
+          </div>
+
+          <SettingSwitch
+            label="待った"
+            enabled={undoEnabled}
+            onChange={onUndoEnabledChange}
           />
         </section>
       </div>
