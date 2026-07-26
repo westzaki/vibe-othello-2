@@ -61,6 +61,21 @@ enum class MoveStatus : std::uint8_t {
   search_failed,
 };
 
+enum class RootAnalysisStatus : std::uint8_t {
+  ok,
+  invalid_config,
+  search_failed,
+};
+
+struct RootAnalysisResult {
+  RootAnalysisStatus status = RootAnalysisStatus::search_failed;
+  search::SearchResult search;
+  std::uint8_t candidate_count = 0;
+  bool complete_candidate_set = false;
+  bool exact_candidate_scores = false;
+  bool probcut_enabled = false;
+};
+
 struct MoveResult {
   MoveStatus status = MoveStatus::search_failed;
   std::optional<board_core::Move> move;
@@ -73,20 +88,38 @@ struct MoveResult {
 
 // Opponent search requires max_depth >= 1 so a non-terminal root can publish
 // ranked legal candidates. Node and time limits may additionally bound it.
+[[nodiscard]] bool is_valid(const SearchConfig& config) noexcept;
+[[nodiscard]] bool is_valid(const SelectionConfig& config) noexcept;
 [[nodiscard]] bool is_valid(const Config& config) noexcept;
 
 [[nodiscard]] search::SearchOptions
 search_options_for_config(const SearchConfig& config,
                           search::ProbCutRuntimeIdentityV1 runtime_identity = {}) noexcept;
 
-// Analyze every root move at the last completed depth, then choose a move using
-// the configured deterministic human-style policy. Corner preference is
-// resolved first. A non-best draw then probabilistically uses either search
-// rank or immediate flip count within the search-ranked eligible set. When the
-// result is known to be rank one before search, bounded sibling reports are
-// used when neither exact endgame nor a reachable selective ProbCut depth
-// requires exact root reports. random_key is caller-owned so browser, native
-// Arena, and tests can reproduce the same choice.
+// Analyze the root independently from CPU difficulty selection. Every legal
+// root move is reported with an exact bound at the last completed depth. The
+// caller owns the search session and may reuse the immutable result with more
+// than one selection policy.
+[[nodiscard]] RootAnalysisResult
+analyze_root(search::SearchSession& session, board_core::Position position,
+             const search::Evaluator& evaluator, const SearchConfig& config,
+             search::ProbCutRuntimeIdentityV1 runtime_identity = {});
+
+// Apply only CPU difficulty policy to an existing root analysis. The input is
+// taken by value so callers may retain an analysis for additional selections;
+// moving it avoids copying the root candidate report. A non-best choice fails
+// closed to the search best move unless the analysis has a complete set of
+// exact candidate scores.
+[[nodiscard]] MoveResult select_move(board_core::Position position, RootAnalysisResult analysis,
+                                     const SelectionConfig& config, std::uint64_t random_key);
+
+// Convenience composition for CPU turns. It resolves the deterministic policy
+// plan, runs root analysis with only the reporting strength that plan requires,
+// and applies selection. When the result is known to be rank one before search,
+// bounded sibling reports are used when neither exact endgame nor a reachable
+// selective ProbCut depth requires exact root reports. random_key is
+// caller-owned so browser, native Arena, and tests can reproduce the same
+// choice.
 [[nodiscard]] MoveResult choose_move(search::SearchSession& session, board_core::Position position,
                                      const search::Evaluator& evaluator, const Config& config,
                                      std::uint64_t random_key,

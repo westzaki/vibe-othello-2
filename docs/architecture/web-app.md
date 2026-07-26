@@ -89,7 +89,9 @@ Root analysis creates a fresh WASM-profile session for every request. It never
 reads or mutates the evaluator-owned session retained for CPU turns, so asking
 the coach cannot clear the game's TT or exchange history/killer ordering state
 with later CPU searches. Repeating an analysis also starts from the same empty
-search state.
+search state. The adapter calls the policy-neutral opponent root-analysis API
+directly and requests exact-bound reports for every legal candidate; it does
+not construct a placeholder CPU difficulty or run difficulty selection.
 
 ### Engine Worker
 
