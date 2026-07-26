@@ -40,7 +40,12 @@ export function useGameSession(
   const [evaluationState, setEvaluationState] = useState<EvaluationState>({
     phase: "idle",
   });
+  const [previousEvaluation, setPreviousEvaluation] =
+    useState<PositionEvaluation | null>(null);
+  const [lastHumanMoveEvaluationComparison, setLastHumanMoveEvaluationComparison] =
+    useState<EvaluationComparison | null>(null);
   const clientRef = useRef<GameEngineClient | null>(null);
+  const latestEvaluationRef = useRef<PositionEvaluation | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
   const reducedMotionRef = useRef(reducedMotion);
@@ -139,6 +144,9 @@ export function useGameSession(
     dispatch({ type: "initialize" });
     setCoachState({ phase: "idle" });
     setEvaluationState({ phase: "idle" });
+    setPreviousEvaluation(null);
+    setLastHumanMoveEvaluationComparison(null);
+    latestEvaluationRef.current = null;
 
     void client
       .init()
@@ -169,6 +177,9 @@ export function useGameSession(
     const client = clientRef.current;
     if (!evaluationEnabled || client === null || positionKey === null) {
       setEvaluationState({ phase: "idle" });
+      setPreviousEvaluation(null);
+      setLastHumanMoveEvaluationComparison(null);
+      latestEvaluationRef.current = null;
       return;
     }
 
@@ -182,11 +193,28 @@ export function useGameSession(
         if (!active || !isCurrentLifecycle(lifecycleId)) {
           return;
         }
-        setEvaluationState(
-          evaluation.positionKey === positionKey
-            ? { phase: "ready", evaluation }
-            : { phase: "idle" },
+        if (evaluation.positionKey !== positionKey) {
+          setEvaluationState({ phase: "idle" });
+          return;
+        }
+
+        const previous = latestEvaluationRef.current;
+        setPreviousEvaluation(
+          previous?.positionKey === evaluation.positionKey ? null : previous,
         );
+        if (
+          matchMode === "cpu" &&
+          previous !== null &&
+          previous.sideToMove === humanColor &&
+          evaluation.occupiedCount === previous.occupiedCount + 1
+        ) {
+          setLastHumanMoveEvaluationComparison({
+            previous,
+            current: evaluation,
+          });
+        }
+        latestEvaluationRef.current = evaluation;
+        setEvaluationState({ phase: "ready", evaluation });
       })
       .catch(() => {
         if (active && isCurrentLifecycle(lifecycleId)) {
@@ -197,7 +225,7 @@ export function useGameSession(
     return () => {
       active = false;
     };
-  }, [evaluationEnabled, isCurrentLifecycle, positionKey]);
+  }, [evaluationEnabled, humanColor, isCurrentLifecycle, matchMode, positionKey]);
 
   const runOperation = useCallback(
     async (
@@ -269,6 +297,8 @@ export function useGameSession(
 
   const restart = useCallback(async () => {
     setCoachState({ phase: "idle" });
+    setPreviousEvaluation(null);
+    setLastHumanMoveEvaluationComparison(null);
     await runOperation("reset", (client) => client.reset());
   }, [runOperation]);
 
@@ -315,6 +345,7 @@ export function useGameSession(
   const playWithCoachReset = useCallback(
     async (squareIndex: number) => {
       setCoachState({ phase: "idle" });
+      setLastHumanMoveEvaluationComparison(null);
       await play(squareIndex);
     },
     [play],
@@ -324,6 +355,8 @@ export function useGameSession(
     state,
     coachState,
     evaluationState,
+    previousEvaluation,
+    lastHumanMoveEvaluationComparison,
     play: playWithCoachReset,
     restart,
     askCoach,
@@ -341,6 +374,11 @@ export type EvaluationState =
   | { phase: "loading"; positionKey: string }
   | { phase: "ready"; evaluation: PositionEvaluation }
   | { phase: "failed"; positionKey: string };
+
+export interface EvaluationComparison {
+  previous: PositionEvaluation;
+  current: PositionEvaluation;
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "") {

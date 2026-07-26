@@ -215,6 +215,8 @@ Position evaluation is intentionally separate from `BoardSnapshot`:
 ```text
 positionKey
 perspective: black
+sideToMove
+occupiedCount
 value
 kind: heuristic | predictedDiscDiff | exactDiscDiff
 ```
@@ -224,12 +226,29 @@ because reviewed early and middle phases can add the hand-written fallback to
 the learned score. Only a future pure disc-difference API may report
 `predictedDiscDiff`. Terminal positions report `exactDiscDiff` from absolute
 disc counts. React accepts a result only when its position key still matches the
-presented board.
+presented board. `sideToMove` and `occupiedCount` let the app-level adapter
+identify a single intervening move and apply opening display policy without
+parsing the position key or moving UI policy into the Worker.
 
-The position bar labels heuristic output as a unitless `形勢値` and maps the
-unbounded value through a symmetric arctangent curve. Predicted or exact disc
-differences use the physical `-64...+64` range and receive disc-difference
-wording. Neither route claims calibrated win probability.
+The position bar maps heuristic output to four stable presentation stages:
+`ほぼ互角`, `少し有利`, `有利`, and `かなり有利`. Values with absolute
+magnitude at most three stay in the nearly-even dead zone. The adapter forces
+the first four moves to the neutral stage and linearly restores sensitivity
+from 9 through 20 occupied squares. This is a conservative display policy, not
+statistical calibration. Stage-specific fixed bar widths prevent raw score
+noise inside a stage from moving the meter. CPU games render the same fixed-
+color value from the human perspective as `あなた` or `CPU`.
+
+The hook retains the previous successfully evaluated position and, in CPU
+games, the latest consecutive pair produced by a human move. The human pair
+remains the displayed feedback through the CPU reply and into the next human
+turn. When occupied count increases by exactly one, the adapter uses the
+previous side to move as the mover and renders an arrow-marked stage-change
+explanation. Pass-only or skipped evaluations are not attributed to one move.
+The raw heuristic value is available only in collapsed details and is labeled
+black-perspective and uncalibrated. Exact disc differences still use the
+physical `-64...+64` bar range and exact-result wording. Neither route claims
+calibrated win probability.
 
 ## Evaluation Artifact Flow
 
@@ -375,11 +394,16 @@ an app-level adapter over board history and search results, not in board core,
 recursive search, or evaluator hot paths.
 
 The common `PositionAnalysis` contract is intended as that adapter boundary,
-but the current Worker records only the live position. A future review screen
-must add authoritative per-ply history and request the played move even when it
-is outside the coach's top two. A future advantage timeline must retain the typed
-evaluation kind and fixed-color perspective for every ply; raw search scores
-must not be labeled as win probability without calibration.
+but the current Worker records only the live position. The position bar retains
+the immediately preceding successful evaluation plus one latest human-move
+comparison for feedback; neither is authoritative game history. A future review
+screen must add authoritative per-ply history and request the played move even
+when it is outside the coach's top two. A future advantage timeline must retain
+the typed evaluation kind and fixed-color perspective for every ply. The
+opening-confidence rule is also only a conservative temporary display policy; a
+future phase-calibrated display score should replace it without changing
+recursive evaluation. Raw search scores must not be labeled as win probability
+without calibration.
 
 ## Change Checklist
 

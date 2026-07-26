@@ -35,10 +35,17 @@ not shown in local two-player games.
 When enabled, the position-evaluation bar loads the same reviewed default
 artifact used by CPU play in a separate request after each board snapshot. Board
 setup and legal moves never wait for that optional request; loading or evaluation
-failure leaves only the bar unavailable. Non-terminal phase-aware output is shown
-as a unitless position value because it can mix learned and hand-written heuristic
-terms. The terminal value is the actual final disc difference. Disabling the
-setting omits position-evaluation requests entirely.
+failure leaves only the bar unavailable. Non-terminal phase-aware output is
+adapted into `ほぼ互角`, `少し有利`, `有利`, and `かなり有利` stages. CPU games
+name the sides as `あなた` and `CPU`, and consecutive evaluated positions get a
+short arrow-marked explanation of how the preceding move changed the stage. In a
+CPU game, feedback for the human's last move remains visible through the CPU's
+reply and into the next human turn. The first four moves stay centered, and
+display sensitivity then increases gradually through 20 occupied squares so
+uncalibrated opening-phase changes do not dominate the UI. The raw engine value
+is available only in the collapsed details and is explicitly labeled
+uncalibrated. Terminal values remain actual final disc differences. Disabling
+the setting omits position-evaluation requests entirely.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is

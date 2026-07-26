@@ -1,77 +1,105 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import type { PositionEvaluation } from "../../../workers/protocol";
-import {
-  blackShareForEvaluation,
-  evaluationCopy,
-  EvaluationBar,
-} from "./EvaluationBar";
+import { EvaluationBar } from "./EvaluationBar";
 
 function evaluation(
   value: number,
-  kind: PositionEvaluation["kind"],
+  kind: PositionEvaluation["kind"] = "heuristic",
+  occupiedCount = 24,
+  sideToMove: "black" | "white" = "black",
 ): PositionEvaluation {
   return {
-    positionKey: "black:position",
+    positionKey: `${sideToMove}:${occupiedCount}:${value}`,
     perspective: "black",
+    sideToMove,
+    occupiedCount,
     value,
     kind,
   };
 }
 
 describe("EvaluationBar", () => {
-  it("labels mixed evaluator output as a unitless position value", () => {
+  it("shows staged wording and keeps the raw value in collapsed details", async () => {
+    const user = userEvent.setup();
     render(
       <EvaluationBar
-        evaluation={evaluation(8, "heuristic")}
+        config={{ mode: "twoPlayers" }}
+        evaluation={evaluation(8)}
+        comparison={null}
         loading={false}
         failed={false}
       />,
     );
 
-    expect(screen.getByText("黒優勢")).toBeInTheDocument();
-    expect(screen.getByText("形勢値 +8")).toBeInTheDocument();
-    expect(screen.queryByText("予想石差")).not.toBeInTheDocument();
+    expect(screen.getByText("黒が少し有利")).toBeInTheDocument();
+    expect(screen.getByText("エンジン評価値 +8（黒視点・未校正）"))
+      .not.toBeVisible();
+
+    await user.click(screen.getByText("評価の詳細"));
+    expect(screen.getByText("エンジン評価値 +8（黒視点・未校正）"))
+      .toBeVisible();
   });
 
-  it("labels exact terminal values as the final disc difference", () => {
+  it("uses you and CPU labels and explains the preceding human move", () => {
     render(
       <EvaluationBar
-        evaluation={evaluation(-14, "exactDiscDiff")}
+        config={{
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        }}
+        evaluation={evaluation(6, "heuristic", 26, "black")}
+        comparison={{
+          previous: evaluation(2, "heuristic", 24, "black"),
+          current: evaluation(-12, "heuristic", 25, "white"),
+        }}
         loading={false}
         failed={false}
       />,
     );
 
-    expect(screen.getByText("白 +14")).toBeInTheDocument();
-    expect(screen.getByText("最終石差")).toBeInTheDocument();
+    expect(screen.getByText("あなたが少し有利")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "あなたの直前の手で、形勢が「ほぼ互角」から「CPUが有利」へ傾きました",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("↘")).toBeInTheDocument();
+  });
+
+  it("labels exact terminal values as the final disc difference", async () => {
+    const user = userEvent.setup();
+    render(
+      <EvaluationBar
+        config={{ mode: "twoPlayers" }}
+        evaluation={evaluation(-14, "exactDiscDiff", 64, "white")}
+        comparison={null}
+        loading={false}
+        failed={false}
+      />,
+    );
+
+    expect(screen.getByText("白の14石差勝ち")).toBeInTheDocument();
+    await user.click(screen.getByText("評価の詳細"));
+    expect(screen.getByText("最終石差 白 +14")).toBeVisible();
   });
 
   it("shows a non-blocking unavailable state after evaluation failure", () => {
-    render(<EvaluationBar evaluation={null} loading={false} failed />);
+    render(
+      <EvaluationBar
+        config={{ mode: "twoPlayers" }}
+        evaluation={null}
+        comparison={null}
+        loading={false}
+        failed
+      />,
+    );
 
     expect(screen.getByText("形勢を表示できません")).toBeInTheDocument();
     expect(screen.getByText("対局は続けられます")).toBeInTheDocument();
-  });
-});
-
-describe("evaluation display policy", () => {
-  it("uses a bounded curve for unitless heuristic values", () => {
-    expect(blackShareForEvaluation(evaluation(0, "heuristic"))).toBe(50);
-    expect(blackShareForEvaluation(evaluation(8, "heuristic"))).toBeGreaterThan(50);
-    expect(blackShareForEvaluation(evaluation(-8, "heuristic"))).toBeLessThan(50);
-    expect(blackShareForEvaluation(evaluation(10_000, "heuristic"))).toBeLessThan(100);
-  });
-
-  it("reserves disc-difference wording for typed disc-difference values", () => {
-    expect(evaluationCopy(evaluation(5, "predictedDiscDiff"), false, false)).toEqual({
-      summary: "黒 +5",
-      detail: "予想石差",
-    });
-    expect(evaluationCopy(evaluation(0, "exactDiscDiff"), false, false)).toEqual({
-      summary: "引き分け",
-      detail: "最終石差",
-    });
   });
 });

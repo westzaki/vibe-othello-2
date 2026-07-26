@@ -23,6 +23,8 @@ export type PositionEvaluationKind =
 export interface PositionEvaluation {
   positionKey: string;
   perspective: "black";
+  sideToMove: DiscColor;
+  occupiedCount: number;
   value: number;
   kind: PositionEvaluationKind;
 }

@@ -14,7 +14,11 @@ import type {
 } from "../../../workers/protocol";
 import { useGameSession } from "./useGameSession";
 
-function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSnapshot {
+function snapshot(
+  sideToMove: "black" | "white",
+  legalMoves: number[],
+  occupiedCount = 4,
+): BoardSnapshot {
   return {
     positionKey: `${sideToMove}:${legalMoves.join(",")}`,
     cells: Array.from({ length: 64 }, () => null),
@@ -22,7 +26,10 @@ function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSna
     legalMoves,
     hasLegalMove: legalMoves.length > 0,
     isTerminal: false,
-    discCounts: { black: 2, white: 2 },
+    discCounts: {
+      black: Math.ceil(occupiedCount / 2),
+      white: Math.floor(occupiedCount / 2),
+    },
     result: null,
   };
 }
@@ -34,6 +41,9 @@ function evaluation(
   return {
     positionKey: snapshotValue.positionKey,
     perspective: "black",
+    sideToMove: snapshotValue.sideToMove,
+    occupiedCount:
+      snapshotValue.discCounts.black + snapshotValue.discCounts.white,
     value,
     kind: "heuristic",
   };
@@ -232,6 +242,112 @@ describe("useGameSession", () => {
       phase: "ready",
       evaluation: evaluation(afterMove, -6),
     });
+  });
+
+  it("retains the immediately preceding evaluation for move feedback", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterMove = snapshot("white", [18], 25);
+    const initialEvaluation = evaluation(initial, 2);
+    const afterMoveEvaluation = evaluation(afterMove, -12);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterMove),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi
+        .fn()
+        .mockResolvedValueOnce(initialEvaluation)
+        .mockResolvedValueOnce(afterMoveEvaluation),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        { mode: "twoPlayers" },
+        { createClient, evaluationEnabled: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+      }),
+    );
+    expect(result.current.previousEvaluation).toBeNull();
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: afterMoveEvaluation,
+      }),
+    );
+
+    expect(result.current.previousEvaluation).toEqual(initialEvaluation);
+  });
+
+  it("retains the human move comparison in a CPU game", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterHuman = snapshot("white", [], 25);
+    afterHuman.isTerminal = true;
+    afterHuman.result = { black: 13, white: 12, winner: "black" };
+    const beforeEvaluation = evaluation(initial, 2);
+    const afterEvaluation = evaluation(afterHuman, -12);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi
+        .fn()
+        .mockResolvedValueOnce(beforeEvaluation)
+        .mockResolvedValueOnce(afterEvaluation),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        },
+        { createClient, evaluationEnabled: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: beforeEvaluation,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: afterEvaluation,
+      }),
+    );
+
+    expect(result.current.lastHumanMoveEvaluationComparison).toEqual({
+      previous: beforeEvaluation,
+      current: afterEvaluation,
+    });
+    expect(client.cpuMove).not.toHaveBeenCalled();
   });
 
   it("keeps the ready evaluation when restarting the same initial position", async () => {
