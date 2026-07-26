@@ -27,6 +27,8 @@ export function GameScreen({
     state,
     coachState,
     evaluationState,
+    latestEvaluationComparison,
+    lastHumanMoveEvaluationComparison,
     play,
     restart,
     askCoach,
@@ -36,10 +38,13 @@ export function GameScreen({
   });
   const snapshot = state.snapshot;
   const evaluation =
-    evaluationState.phase === "ready" &&
-    evaluationState.evaluation.positionKey === snapshot?.positionKey
-      ? evaluationState.evaluation
-      : null;
+    evaluationState.phase === "ready" ? evaluationState.evaluation : null;
+  const evaluationStage =
+    evaluationState.phase === "ready" ? evaluationState.stage : null;
+  const evaluationComparison =
+    config.mode === "cpu" && lastHumanMoveEvaluationComparison !== null
+      ? lastHumanMoveEvaluationComparison
+      : latestEvaluationComparison;
   const resultVisible = state.phase === "ready" && snapshot?.result !== null;
   const humanTurn =
     snapshot !== null &&
@@ -102,7 +107,10 @@ export function GameScreen({
         />
         {evaluationBarVisible ? (
           <EvaluationBar
+            config={config}
             evaluation={evaluation}
+            stage={evaluationStage}
+            comparison={evaluationComparison}
             loading={evaluationState.phase === "loading"}
             failed={evaluationState.phase === "failed"}
           />

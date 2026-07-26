@@ -215,6 +215,8 @@ Position evaluation is intentionally separate from `BoardSnapshot`:
 ```text
 positionKey
 perspective: black
+sideToMove
+occupiedCount
 value
 kind: heuristic | predictedDiscDiff | exactDiscDiff
 ```
@@ -224,11 +226,38 @@ because reviewed early and middle phases can add the hand-written fallback to
 the learned score. Only a future pure disc-difference API may report
 `predictedDiscDiff`. Terminal positions report `exactDiscDiff` from absolute
 disc counts. React accepts a result only when its position key still matches the
-presented board.
+presented board. `sideToMove` and `occupiedCount` let the app-level adapter
+identify a single intervening move and apply opening display policy without
+parsing the position key or moving UI policy into the Worker.
 
-The position bar labels heuristic output as a unitless `形勢値` and maps the
-unbounded value through a symmetric arctangent curve. Predicted or exact disc
-differences use the physical `-64...+64` range and receive disc-difference
+The position bar maps heuristic output to four stable presentation stages:
+`ほぼ互角`, `少し有利`, `有利`, and `かなり有利`. The stateful adapter uses
+hysteresis around each boundary. From neutral it enters slight advantage at
+absolute display value 5 and returns at 2. Slight becomes advantage at 11 and
+returns at 7; advantage becomes strong at 19 and returns at 14. The rules are
+symmetric for Black and White and may traverse multiple stages immediately for
+a large change. Exact terminal disc differences bypass hysteresis. The adapter
+also forces the first four moves to the neutral stage and linearly restores
+sensitivity from 9 through 20 occupied squares. This is a conservative display
+policy, not statistical calibration. Stage-specific fixed bar widths plus
+hysteresis prevent raw score noise inside or near a stage boundary from moving
+the meter. CPU games render the same fixed-color value from the human
+perspective as `あなた` or `CPU`.
+
+The hook retains the previous successfully evaluated position, the last visible
+stage, and, in CPU games, the latest consecutive pair produced by a human move.
+Before starting CPU search it evaluates the human-move position and records the
+comparison without changing the displayed evaluation or stage. After the CPU
+reply's color-change feedback finishes and the session returns to `ready`, the
+next human-turn position is evaluated against the last visible stage and updates
+the bar once. The human pair remains the displayed feedback through the CPU
+reply and into the next human turn. Terminal positions update immediately after
+the session returns to `ready`. When occupied count increases by exactly one,
+the adapter uses the previous side to move as the mover and renders an arrow-
+marked stage-change explanation. Pass-only or skipped evaluations are not
+attributed to one move. The raw heuristic value is available only in collapsed
+details and is labeled black-perspective and uncalibrated. Exact disc
+differences still use the physical `-64...+64` bar range and exact-result
 wording. Neither route claims calibrated win probability.
 
 ## Evaluation Artifact Flow
@@ -375,11 +404,16 @@ an app-level adapter over board history and search results, not in board core,
 recursive search, or evaluator hot paths.
 
 The common `PositionAnalysis` contract is intended as that adapter boundary,
-but the current Worker records only the live position. A future review screen
-must add authoritative per-ply history and request the played move even when it
-is outside the coach's top two. A future advantage timeline must retain the typed
-evaluation kind and fixed-color perspective for every ply; raw search scores
-must not be labeled as win probability without calibration.
+but the current Worker records only the live position. The position bar retains
+the immediately preceding successful evaluation plus one latest human-move
+comparison for feedback; neither is authoritative game history. A future review
+screen must add authoritative per-ply history and request the played move even
+when it is outside the coach's top two. A future advantage timeline must retain
+the typed evaluation kind and fixed-color perspective for every ply. The
+opening-confidence rule is also only a conservative temporary display policy; a
+future phase-calibrated display score should replace it without changing
+recursive evaluation. Raw search scores must not be labeled as win probability
+without calibration.
 
 ## Change Checklist
 

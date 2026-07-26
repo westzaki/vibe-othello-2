@@ -1,29 +1,52 @@
+import type { GameConfig } from "../../../domain/game";
 import type { PositionEvaluation } from "../../../workers/protocol";
 import styles from "../GameScreen.module.css";
-
-const MAX_DISC_DIFFERENCE = 64;
-const HEURISTIC_CURVE_SCALE = 16;
+import {
+  evaluationChangePresentation,
+  evaluationPresentation,
+  type AdvantageStage,
+  type EvaluationComparison,
+} from "../model/evaluationDisplay";
 
 interface EvaluationBarProps {
+  config: GameConfig;
   evaluation: PositionEvaluation | null;
+  stage: AdvantageStage | null;
+  comparison: EvaluationComparison | null;
   loading: boolean;
   failed: boolean;
 }
 
 export function EvaluationBar({
+  config,
   evaluation,
+  stage,
+  comparison,
   loading,
   failed,
 }: EvaluationBarProps) {
-  const copy = evaluationCopy(evaluation, loading, failed);
-  const blackShare = blackShareForEvaluation(evaluation);
+  const presentation =
+    evaluation === null || stage === null
+      ? null
+      : evaluationPresentation(evaluation, config, stage);
+  const change = evaluationChangePresentation(comparison, config);
+  const summary =
+    presentation?.summary ??
+    (failed ? "形勢を表示できません" : "形勢を計算中");
+  const statusDetail = failed
+    ? "対局は続けられます"
+    : loading
+      ? "読み込み中"
+      : "準備中";
+  const blackShare = presentation?.blackShare ?? 50;
+  const ariaValueText = [summary, change?.text].filter(Boolean).join("。 ");
 
   return (
     <section className={styles.evaluation} aria-label="形勢判断">
       <div className={styles.evaluationHeading}>
-        <span>POSITION</span>
-        <strong>{copy.summary}</strong>
-        <small>{copy.detail}</small>
+        <span>形勢</span>
+        <strong>{summary}</strong>
+        {presentation === null ? <small>{statusDetail}</small> : <i />}
       </div>
       <div
         className={styles.evaluationMeter}
@@ -32,7 +55,7 @@ export function EvaluationBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(blackShare)}
-        aria-valuetext={`${copy.summary}、${copy.detail}`}
+        aria-valuetext={ariaValueText}
       >
         <span
           className={styles.evaluationBlack}
@@ -54,82 +77,18 @@ export function EvaluationBar({
           <i className={`${styles.tinyDisc} ${styles.tinyDiscWhite}`} />
         </span>
       </div>
+      {change === null ? null : (
+        <p className={styles.evaluationChange} aria-live="polite">
+          <strong aria-hidden="true">{change.indicator}</strong>
+          <span>{change.text}</span>
+        </p>
+      )}
+      {presentation === null ? null : (
+        <details className={styles.evaluationDetails}>
+          <summary>評価の詳細</summary>
+          <span>{presentation.rawDetail}</span>
+        </details>
+      )}
     </section>
   );
-}
-
-interface EvaluationCopy {
-  summary: string;
-  detail: string;
-}
-
-export function evaluationCopy(
-  evaluation: PositionEvaluation | null,
-  loading: boolean,
-  failed: boolean,
-): EvaluationCopy {
-  if (evaluation === null) {
-    return failed
-      ? { summary: "形勢を表示できません", detail: "対局は続けられます" }
-      : {
-          summary: "形勢を計算中",
-          detail: loading ? "読み込み中" : "準備中",
-        };
-  }
-
-  if (evaluation.kind === "heuristic") {
-    return {
-      summary: advantageDirection(evaluation.value),
-      detail: `形勢値 ${signedValue(evaluation.value)}`,
-    };
-  }
-
-  return {
-    summary: discDifferenceLabel(evaluation.value),
-    detail:
-      evaluation.kind === "exactDiscDiff" ? "最終石差" : "予想石差",
-  };
-}
-
-export function blackShareForEvaluation(
-  evaluation: PositionEvaluation | null,
-): number {
-  if (evaluation === null) {
-    return 50;
-  }
-
-  if (evaluation.kind === "heuristic") {
-    return (
-      50 +
-      (Math.atan(evaluation.value / HEURISTIC_CURVE_SCALE) / Math.PI) * 100
-    );
-  }
-
-  const boundedValue = Math.max(
-    -MAX_DISC_DIFFERENCE,
-    Math.min(MAX_DISC_DIFFERENCE, evaluation.value),
-  );
-  return (
-    ((MAX_DISC_DIFFERENCE + boundedValue) /
-      (MAX_DISC_DIFFERENCE * 2)) *
-    100
-  );
-}
-
-function advantageDirection(value: number): string {
-  if (value === 0) {
-    return "互角";
-  }
-  return value > 0 ? "黒優勢" : "白優勢";
-}
-
-function discDifferenceLabel(value: number): string {
-  if (value === 0) {
-    return "引き分け";
-  }
-  return `${value > 0 ? "黒" : "白"} +${Math.abs(value)}`;
-}
-
-function signedValue(value: number): string {
-  return value > 0 ? `+${value}` : String(value);
 }

@@ -12,9 +12,14 @@ import type {
   BoardSnapshot,
   PositionEvaluation,
 } from "../../../workers/protocol";
+import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import { useGameSession } from "./useGameSession";
 
-function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSnapshot {
+function snapshot(
+  sideToMove: "black" | "white",
+  legalMoves: number[],
+  occupiedCount = 4,
+): BoardSnapshot {
   return {
     positionKey: `${sideToMove}:${legalMoves.join(",")}`,
     cells: Array.from({ length: 64 }, () => null),
@@ -22,7 +27,10 @@ function snapshot(sideToMove: "black" | "white", legalMoves: number[]): BoardSna
     legalMoves,
     hasLegalMove: legalMoves.length > 0,
     isTerminal: false,
-    discCounts: { black: 2, white: 2 },
+    discCounts: {
+      black: Math.ceil(occupiedCount / 2),
+      white: Math.floor(occupiedCount / 2),
+    },
     result: null,
   };
 }
@@ -34,6 +42,9 @@ function evaluation(
   return {
     positionKey: snapshotValue.positionKey,
     perspective: "black",
+    sideToMove: snapshotValue.sideToMove,
+    occupiedCount:
+      snapshotValue.discCounts.black + snapshotValue.discCounts.white,
     value,
     kind: "heuristic",
   };
@@ -220,6 +231,7 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: evaluation(afterMove, -6),
+        stage: 0,
       }),
     );
 
@@ -231,7 +243,389 @@ describe("useGameSession", () => {
     expect(result.current.evaluationState).toEqual({
       phase: "ready",
       evaluation: evaluation(afterMove, -6),
+      stage: 0,
     });
+  });
+
+  it("retains the immediately preceding evaluation for move feedback", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterMove = snapshot("white", [18], 25);
+    const initialEvaluation = evaluation(initial, 2);
+    const afterMoveEvaluation = evaluation(afterMove, -12);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterMove),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi
+        .fn()
+        .mockResolvedValueOnce(initialEvaluation)
+        .mockResolvedValueOnce(afterMoveEvaluation),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        { mode: "twoPlayers" },
+        { createClient, evaluationEnabled: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      }),
+    );
+    expect(result.current.latestEvaluationComparison).toBeNull();
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: afterMoveEvaluation,
+        stage: -2,
+      }),
+    );
+
+    expect(result.current.latestEvaluationComparison).toEqual({
+      previous: initialEvaluation,
+      current: afterMoveEvaluation,
+      previousStage: 0,
+      currentStage: -2,
+    });
+  });
+
+  it("retains the human move comparison in a CPU game", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterHuman = snapshot("white", [], 25);
+    afterHuman.isTerminal = true;
+    afterHuman.result = { black: 13, white: 12, winner: "black" };
+    const beforeEvaluation = evaluation(initial, 2);
+    const afterEvaluation = evaluation(afterHuman, -12);
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi
+        .fn()
+        .mockResolvedValueOnce(beforeEvaluation)
+        .mockResolvedValueOnce(afterEvaluation),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        },
+        { createClient, evaluationEnabled: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: beforeEvaluation,
+        stage: 0,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: afterEvaluation,
+        stage: -2,
+      }),
+    );
+
+    expect(result.current.lastHumanMoveEvaluationComparison).toEqual({
+      previous: beforeEvaluation,
+      current: afterEvaluation,
+      previousStage: 0,
+      currentStage: -2,
+    });
+    expect(client.cpuMove).not.toHaveBeenCalled();
+  });
+
+  it("does not update the visible bar for the position immediately after a human move", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterHuman = snapshot("white", [18], 25);
+    const initialEvaluation = evaluation(initial, 3);
+    const humanMoveEvaluation = evaluation(afterHuman, -12);
+    const evaluatePosition = vi
+      .fn()
+      .mockResolvedValueOnce(initialEvaluation)
+      .mockResolvedValueOnce(humanMoveEvaluation);
+    const cpuMove = vi.fn(() => new Promise<never>(() => undefined));
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove,
+      analyzeCoach: vi.fn(),
+      evaluatePosition,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        },
+        { createClient, evaluationEnabled: true, reducedMotion: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      }),
+    );
+
+    act(() => {
+      void result.current.play(19);
+    });
+    await waitFor(() => expect(evaluatePosition).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(cpuMove).toHaveBeenCalledOnce());
+
+    expect(result.current.evaluationState).toEqual({
+      phase: "ready",
+      evaluation: initialEvaluation,
+      stage: 0,
+    });
+    expect(result.current.lastHumanMoveEvaluationComparison).toEqual({
+      previous: initialEvaluation,
+      current: humanMoveEvaluation,
+      previousStage: 0,
+      currentStage: -2,
+    });
+  });
+
+  it("updates the visible bar once after the CPU reply returns control to the human", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterHuman = snapshot("white", [18], 25);
+    const afterCpu = snapshot("black", [17], 26);
+    const initialEvaluation = evaluation(initial, 3);
+    const humanMoveEvaluation = evaluation(afterHuman, -12);
+    const cpuEvaluation = evaluation(afterCpu, 6);
+    const evaluatePosition = vi
+      .fn()
+      .mockResolvedValueOnce(initialEvaluation)
+      .mockResolvedValueOnce(humanMoveEvaluation)
+      .mockResolvedValueOnce(cpuEvaluation);
+    const cpuMove = vi.fn().mockResolvedValue({
+      snapshot: afterCpu,
+      cpuMove: {
+        sideToMoveBefore: "white",
+        kind: "move",
+        squareIndex: 18,
+        search: null,
+      },
+    });
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove,
+      analyzeCoach: vi.fn(),
+      evaluatePosition,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        },
+        { createClient, evaluationEnabled: true, reducedMotion: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: cpuEvaluation,
+        stage: 1,
+      }),
+    );
+
+    expect(evaluatePosition).toHaveBeenCalledTimes(3);
+    expect(cpuMove).toHaveBeenCalledOnce();
+    expect(result.current.lastHumanMoveEvaluationComparison).toEqual({
+      previous: initialEvaluation,
+      current: humanMoveEvaluation,
+      previousStage: 0,
+      currentStage: -2,
+    });
+  });
+
+  it("keeps the old visible bar until CPU move feedback finishes", async () => {
+    vi.useFakeTimers();
+    try {
+      const initial = snapshot("black", [19], 24);
+      initial.cells[27] = "white";
+      initial.cells[28] = "black";
+      const afterHuman = snapshot("white", [18], 25);
+      afterHuman.cells = [...initial.cells];
+      afterHuman.cells[19] = "black";
+      afterHuman.cells[27] = "black";
+      const afterCpu = snapshot("black", [17], 26);
+      afterCpu.cells = [...afterHuman.cells];
+      afterCpu.cells[18] = "white";
+      afterCpu.cells[27] = "white";
+      const initialEvaluation = evaluation(initial, 3);
+      const humanMoveEvaluation = evaluation(afterHuman, -12);
+      const cpuEvaluation = evaluation(afterCpu, 6);
+      const evaluatePosition = vi
+        .fn()
+        .mockResolvedValueOnce(initialEvaluation)
+        .mockResolvedValueOnce(humanMoveEvaluation)
+        .mockResolvedValueOnce(cpuEvaluation);
+      const cpuMove = vi.fn().mockResolvedValue({
+        snapshot: afterCpu,
+        cpuMove: {
+          sideToMoveBefore: "white",
+          kind: "move",
+          squareIndex: 18,
+          search: null,
+        },
+      });
+      const client: GameEngineClient = {
+        init: vi.fn().mockResolvedValue(initial),
+        reset: vi.fn().mockResolvedValue(initial),
+        applyMove: vi.fn().mockResolvedValue(afterHuman),
+        applyPass: vi.fn(),
+        cpuMove,
+        analyzeCoach: vi.fn(),
+        evaluatePosition,
+        dispose: vi.fn(),
+      };
+      const createClient = () => client;
+      const { result } = renderHook(() =>
+        useGameSession(
+          {
+            mode: "cpu",
+            humanColor: "black",
+            difficulty: 5,
+            coachEnabled: false,
+          },
+          { createClient, evaluationEnabled: true, reducedMotion: false },
+        ),
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      });
+
+      let playPromise: Promise<void> | undefined;
+      act(() => {
+        playPromise = result.current.play(19);
+      });
+      await act(async () => Promise.resolve());
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(
+          boardMoveFeedbackDurationMs(initial, afterHuman),
+        );
+      });
+      expect(cpuMove).toHaveBeenCalledOnce();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(900);
+      });
+      expect(result.current.state).toMatchObject({
+        phase: "working",
+        operation: "cpu",
+        snapshot: afterCpu,
+      });
+      expect(evaluatePosition).toHaveBeenCalledTimes(2);
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      });
+
+      const cpuFeedbackDurationMs = boardMoveFeedbackDurationMs(
+        afterHuman,
+        afterCpu,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(cpuFeedbackDurationMs - 1);
+      });
+      expect(result.current.state.phase).toBe("working");
+      expect(evaluatePosition).toHaveBeenCalledTimes(2);
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+        await Promise.resolve();
+      });
+      expect(result.current.state).toMatchObject({
+        phase: "ready",
+        snapshot: afterCpu,
+      });
+      await act(async () => {
+        await playPromise;
+        await Promise.resolve();
+      });
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: cpuEvaluation,
+        stage: 1,
+      });
+      expect(evaluatePosition).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the ready evaluation when restarting the same initial position", async () => {
@@ -261,6 +655,7 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: initialEvaluation,
+        stage: 0,
       }),
     );
 
@@ -276,6 +671,7 @@ describe("useGameSession", () => {
     expect(result.current.evaluationState).toEqual({
       phase: "ready",
       evaluation: initialEvaluation,
+      stage: 0,
     });
     expect(evaluatePosition).toHaveBeenCalledOnce();
   });

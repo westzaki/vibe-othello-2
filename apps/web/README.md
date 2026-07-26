@@ -33,12 +33,22 @@ candidate when one is comparable, and short factual reasons. Coach controls are
 not shown in local two-player games.
 
 When enabled, the position-evaluation bar loads the same reviewed default
-artifact used by CPU play in a separate request after each board snapshot. Board
-setup and legal moves never wait for that optional request; loading or evaluation
-failure leaves only the bar unavailable. Non-terminal phase-aware output is shown
-as a unitless position value because it can mix learned and hand-written heuristic
-terms. The terminal value is the actual final disc difference. Disabling the
-setting omits position-evaluation requests entirely.
+artifact used by CPU play in separate requests around presented board states.
+Board setup and legal moves never wait for those optional requests; loading or
+evaluation failure leaves only the bar unavailable. Non-terminal phase-aware
+output is adapted into `ほぼ互角`, `少し有利`, `有利`, and `かなり有利`
+stages. Different rising and falling thresholds keep small boundary noise from
+moving the bar back and forth. CPU games name the sides as `あなた` and `CPU`,
+and consecutive evaluated positions get a short arrow-marked explanation of how
+the preceding move changed the stage. The human-move position is evaluated for
+feedback before CPU search, but the visible bar stays unchanged until the CPU
+reply finishes and the human can think again. Feedback for the human's last move
+also remains visible into that next turn. The first four moves stay centered,
+and display sensitivity then increases gradually through 20 occupied squares so
+uncalibrated opening-phase changes do not dominate the UI. The raw engine value
+is available only in the collapsed details and is explicitly labeled
+uncalibrated. Terminal values remain actual final disc differences and bypass
+hysteresis. Disabling the setting omits position-evaluation requests entirely.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is

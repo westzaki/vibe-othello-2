@@ -11,6 +11,8 @@ describe("heuristicEvaluationFromRelativeScore", () => {
 
     expect(heuristicEvaluationFromRelativeScore(position, 7)).toMatchObject({
       perspective: "black",
+      sideToMove: "black",
+      occupiedCount: 0,
       value: 7,
       kind: "heuristic",
     });
@@ -33,8 +35,23 @@ describe("exactDiscDifferenceEvaluation", () => {
 
     expect(evaluation).toMatchObject({
       perspective: "black",
+      sideToMove: "white",
+      occupiedCount: 64,
       value: 18,
       kind: "exactDiscDiff",
     });
+  });
+
+  it("counts occupied squares for display-phase policy", () => {
+    const evaluation = heuristicEvaluationFromRelativeScore(
+      {
+        player: (1n << 2n) | (1n << 7n),
+        opponent: (1n << 11n) | (1n << 19n) | (1n << 31n),
+        sideToMove: "black",
+      },
+      4,
+    );
+
+    expect(evaluation.occupiedCount).toBe(5);
   });
 });

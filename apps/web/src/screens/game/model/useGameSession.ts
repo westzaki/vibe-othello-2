@@ -13,6 +13,11 @@ import type {
 } from "../../../workers/protocol";
 import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import {
+  nextAdvantageStage,
+  type AdvantageStage,
+  type EvaluationComparison,
+} from "./evaluationDisplay";
+import {
   gameSessionReducer,
   initialGameSessionState,
   type GameOperation,
@@ -40,7 +45,15 @@ export function useGameSession(
   const [evaluationState, setEvaluationState] = useState<EvaluationState>({
     phase: "idle",
   });
+  const [latestEvaluationComparison, setLatestEvaluationComparison] =
+    useState<EvaluationComparison | null>(null);
+  const [lastHumanMoveEvaluationComparison, setLastHumanMoveEvaluationComparison] =
+    useState<EvaluationComparison | null>(null);
   const clientRef = useRef<GameEngineClient | null>(null);
+  const latestEvaluationRef = useRef<PositionEvaluation | null>(null);
+  const latestEvaluationStageRef = useRef<AdvantageStage | null>(null);
+  const displayedEvaluationRef = useRef<PositionEvaluation | null>(null);
+  const displayedStageRef = useRef<AdvantageStage | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
   const reducedMotionRef = useRef(reducedMotion);
@@ -67,6 +80,49 @@ export function useGameSession(
         ? 0
         : boardMoveFeedbackDurationMs(previous, current),
     [],
+  );
+  const acceptEvaluation = useCallback(
+    (
+      evaluation: PositionEvaluation,
+      expectedPositionKey: string,
+      visible: boolean,
+    ) => {
+      if (evaluation.positionKey !== expectedPositionKey) {
+        return false;
+      }
+
+      const previous = latestEvaluationRef.current;
+      const previousStage = latestEvaluationStageRef.current;
+      const currentStage = nextAdvantageStage(
+        evaluation,
+        displayedStageRef.current,
+      );
+      const comparison =
+        previous !== null &&
+        previousStage !== null &&
+        previous.positionKey !== evaluation.positionKey &&
+        evaluation.occupiedCount === previous.occupiedCount + 1
+          ? { previous, current: evaluation, previousStage, currentStage }
+          : null;
+      setLatestEvaluationComparison(comparison);
+      if (
+        matchMode === "cpu" &&
+        comparison !== null &&
+        comparison.previous.sideToMove === humanColor
+      ) {
+        setLastHumanMoveEvaluationComparison(comparison);
+      }
+      latestEvaluationRef.current = evaluation;
+      latestEvaluationStageRef.current = currentStage;
+
+      if (visible) {
+        displayedEvaluationRef.current = evaluation;
+        displayedStageRef.current = currentStage;
+        setEvaluationState({ phase: "ready", evaluation, stage: currentStage });
+      }
+      return true;
+    },
+    [humanColor, matchMode],
   );
 
   const settleAutomaticTurns = useCallback(
@@ -95,6 +151,17 @@ export function useGameSession(
         const cpuShouldMove = matchMode === "cpu" && snapshot.sideToMove !== humanColor;
         if (cpuShouldMove) {
           dispatch({ type: "operationStarted", operation: "cpu", snapshot });
+          if (evaluationEnabled) {
+            try {
+              const evaluation = await client.evaluatePosition();
+              if (!isCurrentLifecycle(lifecycleId)) {
+                return;
+              }
+              acceptEvaluation(evaluation, snapshot.positionKey, false);
+            } catch {
+              // Background feedback is optional; CPU play and the last visible bar continue.
+            }
+          }
           const snapshotBeforeCpuMove = snapshot;
           const result = await client.cpuMove(cpuDifficulty);
           if (!(await waitWhileCurrent(CPU_MOVE_REVEAL_DELAY_MS, lifecycleId))) {
@@ -121,7 +188,9 @@ export function useGameSession(
       }
     },
     [
+      acceptEvaluation,
       cpuDifficulty,
+      evaluationEnabled,
       feedbackWaitDurationMs,
       humanColor,
       isCurrentLifecycle,
@@ -139,6 +208,12 @@ export function useGameSession(
     dispatch({ type: "initialize" });
     setCoachState({ phase: "idle" });
     setEvaluationState({ phase: "idle" });
+    setLatestEvaluationComparison(null);
+    setLastHumanMoveEvaluationComparison(null);
+    latestEvaluationRef.current = null;
+    latestEvaluationStageRef.current = null;
+    displayedEvaluationRef.current = null;
+    displayedStageRef.current = null;
 
     void client
       .init()
@@ -164,17 +239,35 @@ export function useGameSession(
     };
   }, [createClient, isCurrentLifecycle, settleAutomaticTurns]);
 
-  const positionKey = state.snapshot?.positionKey ?? null;
+  const snapshot = state.snapshot;
+  const positionKey = snapshot?.positionKey ?? null;
+  const evaluationVisibleForPosition =
+    state.phase === "ready" &&
+    snapshot !== null &&
+    (matchMode === "twoPlayers" ||
+      snapshot.isTerminal ||
+      (snapshot.hasLegalMove && snapshot.sideToMove === humanColor));
   useEffect(() => {
     const client = clientRef.current;
     if (!evaluationEnabled || client === null || positionKey === null) {
       setEvaluationState({ phase: "idle" });
+      setLatestEvaluationComparison(null);
+      setLastHumanMoveEvaluationComparison(null);
+      latestEvaluationRef.current = null;
+      latestEvaluationStageRef.current = null;
+      displayedEvaluationRef.current = null;
+      displayedStageRef.current = null;
+      return;
+    }
+    if (!evaluationVisibleForPosition) {
       return;
     }
 
     const lifecycleId = lifecycleIdRef.current;
     let active = true;
-    setEvaluationState({ phase: "loading", positionKey });
+    if (displayedEvaluationRef.current === null) {
+      setEvaluationState({ phase: "loading", positionKey });
+    }
 
     void client
       .evaluatePosition()
@@ -182,14 +275,14 @@ export function useGameSession(
         if (!active || !isCurrentLifecycle(lifecycleId)) {
           return;
         }
-        setEvaluationState(
-          evaluation.positionKey === positionKey
-            ? { phase: "ready", evaluation }
-            : { phase: "idle" },
-        );
+        acceptEvaluation(evaluation, positionKey, true);
       })
       .catch(() => {
-        if (active && isCurrentLifecycle(lifecycleId)) {
+        if (
+          active &&
+          isCurrentLifecycle(lifecycleId) &&
+          displayedEvaluationRef.current === null
+        ) {
           setEvaluationState({ phase: "failed", positionKey });
         }
       });
@@ -197,7 +290,13 @@ export function useGameSession(
     return () => {
       active = false;
     };
-  }, [evaluationEnabled, isCurrentLifecycle, positionKey]);
+  }, [
+    evaluationEnabled,
+    evaluationVisibleForPosition,
+    acceptEvaluation,
+    isCurrentLifecycle,
+    positionKey,
+  ]);
 
   const runOperation = useCallback(
     async (
@@ -269,6 +368,8 @@ export function useGameSession(
 
   const restart = useCallback(async () => {
     setCoachState({ phase: "idle" });
+    setLatestEvaluationComparison(null);
+    setLastHumanMoveEvaluationComparison(null);
     await runOperation("reset", (client) => client.reset());
   }, [runOperation]);
 
@@ -315,6 +416,8 @@ export function useGameSession(
   const playWithCoachReset = useCallback(
     async (squareIndex: number) => {
       setCoachState({ phase: "idle" });
+      setLatestEvaluationComparison(null);
+      setLastHumanMoveEvaluationComparison(null);
       await play(squareIndex);
     },
     [play],
@@ -324,6 +427,8 @@ export function useGameSession(
     state,
     coachState,
     evaluationState,
+    latestEvaluationComparison,
+    lastHumanMoveEvaluationComparison,
     play: playWithCoachReset,
     restart,
     askCoach,
@@ -339,7 +444,11 @@ export type CoachState =
 export type EvaluationState =
   | { phase: "idle" }
   | { phase: "loading"; positionKey: string }
-  | { phase: "ready"; evaluation: PositionEvaluation }
+  | {
+      phase: "ready";
+      evaluation: PositionEvaluation;
+      stage: AdvantageStage;
+    }
   | { phase: "failed"; positionKey: string };
 
 function errorMessage(error: unknown): string {
