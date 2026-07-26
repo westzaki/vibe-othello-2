@@ -309,8 +309,8 @@ catalog_pattern(std::string id, std::vector<std::vector<board_core::Square>> ins
         .id = pattern.id,
         .length = static_cast<std::uint8_t>(pattern.instances.front().size()),
         .squares = pattern.instances.front(),
-        .symmetry_policy = pattern.symmetry_policy,
         .allow_duplicate_squares = pattern.allow_duplicate_squares,
+        .symmetry_policy = pattern.symmetry_policy,
     });
   }
   return pattern_set;
