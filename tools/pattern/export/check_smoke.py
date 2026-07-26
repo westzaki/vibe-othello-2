@@ -330,7 +330,9 @@ def check_v0b_failure_cases(exporter: Path, weights_json: Path, catalog_dump_exe
     return True
 
 
-def check_legacy_v1_policy(exporter: Path, weights_json: Path, temp_dir: Path) -> bool:
+def check_legacy_v1_policy(
+    exporter: Path, weights_json: Path, catalog_dump_exe: Path, temp_dir: Path
+) -> bool:
     payload = json.loads(weights_json.read_text(encoding="utf-8"))
     for key in (
         "pattern_set_id",
@@ -355,6 +357,8 @@ def check_legacy_v1_policy(exporter: Path, weights_json: Path, temp_dir: Path) -
             str(temp_dir / "legacy-rejected.weights.bin"),
             "--manifest-out",
             str(temp_dir / "legacy-rejected.manifest.json"),
+            "--catalog-dump-exe",
+            str(catalog_dump_exe),
         ]
     )
     if rejected.returncode == 0 or "accepted only with --allow-legacy-v1" not in rejected.stderr:
@@ -374,6 +378,8 @@ def check_legacy_v1_policy(exporter: Path, weights_json: Path, temp_dir: Path) -
             str(temp_dir / "legacy-accepted.weights.bin"),
             "--manifest-out",
             str(accepted_manifest),
+            "--catalog-dump-exe",
+            str(catalog_dump_exe),
             "--allow-legacy-v1",
         ]
     )
@@ -536,7 +542,9 @@ def main() -> int:
             args.v0b_exporter, v0b_weights, args.catalog_dump_exe, temp_dir
         ):
             return 1
-        if not check_legacy_v1_policy(args.v0b_exporter, v0b_weights, temp_dir):
+        if not check_legacy_v1_policy(
+            args.v0b_exporter, v0b_weights, args.catalog_dump_exe, temp_dir
+        ):
             return 1
 
     return 0

@@ -9,6 +9,7 @@ target_sources(
           src/evaluation/early_midgame_heuristic_evaluator.cc
           src/evaluation/pattern.cc
           src/evaluation/pattern_artifact.cc
+          src/evaluation/pattern_catalog.cc
           src/evaluation/pattern_evaluator.cc
           src/evaluation/pattern_weights.cc
           src/evaluation/phase_aware_evaluator.cc

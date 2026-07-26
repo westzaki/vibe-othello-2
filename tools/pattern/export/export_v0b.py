@@ -8,13 +8,12 @@ import hashlib
 import json
 import math
 import struct
-import subprocess
 import sys
 import zlib
 from pathlib import Path
 from typing import Any
 
-from pattern_sets import PatternSetSpec, resolve_pattern_set
+from pattern_sets import PatternSetSpec, load_runtime_pattern_set, resolve_pattern_set
 
 
 FORMAT_VERSION = 1
@@ -46,6 +45,18 @@ def fail(message: str) -> None:
     raise RuntimeError(message)
 
 
+def require_string(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not value:
+        fail(f"{field} must be a non-empty string")
+    return value
+
+
+def require_int(value: Any, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        fail(f"{field} must be an integer")
+    return value
+
+
 def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -73,94 +84,6 @@ def load_weights(path: Path) -> tuple[dict[str, Any], bytes]:
     if not isinstance(payload, dict):
         fail("weights JSON root must be an object")
     return payload, source_bytes
-
-
-def load_json_object(path: Path, label: str) -> dict[str, Any]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        fail(f"cannot read {label}: {path}: {error}")
-    if not isinstance(data, dict):
-        fail(f"{label} root must be an object")
-    return data
-
-
-def load_catalog_dump(args: argparse.Namespace, pattern_set: PatternSetSpec) -> dict[str, Any]:
-    if args.pattern_contract_json is not None and args.catalog_dump_exe is not None:
-        fail("--pattern-contract-json and --catalog-dump-exe are mutually exclusive")
-    if args.pattern_contract_json is not None:
-        return load_json_object(args.pattern_contract_json, "pattern contract JSON")
-    if args.catalog_dump_exe is None:
-        fail("pattern-eval-weights-v2 requires --catalog-dump-exe or --pattern-contract-json")
-
-    result = subprocess.run(
-        [
-            str(args.catalog_dump_exe),
-            "--pattern-set",
-            pattern_set.pattern_set_id,
-            "--index-mode",
-            EXPECTED_INDEX_MODE,
-        ],
-        check=False,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    if result.returncode != 0:
-        sys.stderr.write(result.stderr)
-        fail(f"pattern catalog dump failed with exit code {result.returncode}")
-    try:
-        payload = json.loads(result.stdout)
-    except json.JSONDecodeError as error:
-        fail(f"pattern catalog dump did not emit JSON: {error}")
-    if not isinstance(payload, dict):
-        fail("pattern catalog dump JSON root must be an object")
-    return payload
-
-
-def require_string(value: Any, field: str) -> str:
-    if not isinstance(value, str) or not value:
-        fail(f"{field} must be a non-empty string")
-    return value
-
-
-def require_int(value: Any, field: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        fail(f"{field} must be an integer")
-    return value
-
-
-def require_list(value: Any, field: str) -> list[Any]:
-    if not isinstance(value, list):
-        fail(f"{field} must be an array")
-    return value
-
-
-def selected_contract(
-    catalog_payload: dict[str, Any], pattern_set: PatternSetSpec
-) -> dict[str, Any]:
-    if catalog_payload.get("schema_version") != 1:
-        fail("pattern contract JSON schema_version must be 1")
-    contracts = require_list(catalog_payload.get("pattern_sets"), "pattern_sets")
-    matched: list[dict[str, Any]] = []
-    for index, item in enumerate(contracts):
-        if not isinstance(item, dict):
-            fail(f"pattern_sets[{index}] must be an object")
-        if (
-            item.get("pattern_set_id") == pattern_set.pattern_set_id
-            and item.get("index_mode") == EXPECTED_INDEX_MODE
-        ):
-            matched.append(item)
-    if not matched:
-        fail(
-            "pattern contract JSON does not contain selected pattern_set_id "
-            f"{pattern_set.pattern_set_id!r} with index_mode {EXPECTED_INDEX_MODE!r}"
-        )
-    if len(matched) > 1:
-        fail(f"pattern contract JSON has duplicate selected contracts for {pattern_set.pattern_set_id}")
-    contract = matched[0]
-    require_string(contract.get("pattern_contract_digest"), "pattern_contract_digest")
-    return contract
 
 
 def validate_phase_bias(payload: dict[str, Any], score_scale: int) -> list[int]:
@@ -329,6 +252,7 @@ def validate_v2_metadata(
 def validate_weights(
     payload: dict[str, Any],
     pattern_set: PatternSetSpec,
+    contract: dict[str, Any],
     args: argparse.Namespace,
 ) -> tuple[str, list[int], dict[tuple[int, str, int], int]]:
     schema_version = payload.get("weights_schema_version")
@@ -343,8 +267,6 @@ def validate_weights(
     if schema_version != WEIGHTS_SCHEMA_VERSION_V2:
         fail(f"weights_schema_version must be {WEIGHTS_SCHEMA_VERSION_V2}")
 
-    contract_payload = load_catalog_dump(args, pattern_set)
-    contract = selected_contract(contract_payload, pattern_set)
     validate_v2_metadata(payload, pattern_set, contract)
     return (
         WEIGHTS_SCHEMA_VERSION_V2,
@@ -474,12 +396,12 @@ def main() -> int:
     parser.add_argument(
         "--catalog-dump-exe",
         type=Path,
-        help="Runtime pattern catalog dump executable used to validate v2 weights.",
+        help="Runtime pattern catalog dump executable used to derive the artifact layout.",
     )
     parser.add_argument(
         "--pattern-contract-json",
         type=Path,
-        help="Precomputed runtime pattern catalog dump JSON used to validate v2 weights.",
+        help="Precomputed runtime pattern catalog dump JSON used to derive the artifact layout.",
     )
     parser.add_argument(
         "--allow-legacy-v1",
@@ -495,10 +417,14 @@ def main() -> int:
         parser.error("--fallback-additive-through-phase must be in [0, 12]")
 
     try:
-        pattern_set = resolve_pattern_set(args.pattern_set)
+        pattern_set, contract = load_runtime_pattern_set(
+            resolve_pattern_set(args.pattern_set),
+            catalog_dump_exe=args.catalog_dump_exe,
+            pattern_contract_json=args.pattern_contract_json,
+        )
         payload, source_bytes = load_weights(args.weights_json)
         source_schema_version, phase_biases, pattern_weights = validate_weights(
-            payload, pattern_set, args
+            payload, pattern_set, contract, args
         )
         trained_phases = validate_trained_phases(args.trained_phases)
         phase_diagnostics = phase_weight_diagnostics(phase_biases, pattern_weights)

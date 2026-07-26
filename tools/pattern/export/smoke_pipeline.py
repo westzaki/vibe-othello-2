@@ -144,7 +144,12 @@ def train_v0a_v0b_from_normalized(
 
 
 def export_v0a(
-    exporter: Path, weights_tsv: Path, weights_out: Path, manifest_out: Path, pattern_set: str
+    exporter: Path,
+    weights_tsv: Path,
+    weights_out: Path,
+    manifest_out: Path,
+    pattern_set: str,
+    catalog_dump_exe: Path,
 ) -> dict[str, str] | None:
     result = run_or_report(
         [
@@ -158,6 +163,8 @@ def export_v0a(
             str(manifest_out),
             "--pattern-set",
             pattern_set,
+            "--catalog-dump-exe",
+            str(catalog_dump_exe),
         ]
     )
     if result is None:
@@ -217,7 +224,14 @@ def build_v0a_v0b_artifacts(
     v0a_manifest = temp_dir / "v0a.manifest.json"
     v0b_weights = temp_dir / "v0b.weights.bin"
     v0b_manifest = temp_dir / "v0b.manifest.json"
-    v0a_export = export_v0a(v0a_exporter, v0a_weights_tsv, v0a_weights, v0a_manifest, pattern_set)
+    v0a_export = export_v0a(
+        v0a_exporter,
+        v0a_weights_tsv,
+        v0a_weights,
+        v0a_manifest,
+        pattern_set,
+        catalog_dump_exe,
+    )
     v0b_export = export_v0b(
         v0b_exporter, v0b_weights_json, v0b_weights, v0b_manifest, pattern_set, catalog_dump_exe
     )

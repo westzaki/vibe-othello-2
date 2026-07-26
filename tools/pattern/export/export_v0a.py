@@ -12,7 +12,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from pattern_sets import PatternSetSpec, resolve_pattern_set
+from pattern_sets import PatternSetSpec, load_runtime_pattern_set, resolve_pattern_set
 
 
 FORMAT_VERSION = 1
@@ -143,10 +143,24 @@ def main() -> int:
     parser.add_argument("--weights-out", required=True, type=Path)
     parser.add_argument("--manifest-out", required=True, type=Path)
     parser.add_argument("--pattern-set", default="fixed-pattern-fixture-v1")
+    parser.add_argument(
+        "--catalog-dump-exe",
+        type=Path,
+        help="Runtime pattern catalog dump executable used to derive the artifact layout.",
+    )
+    parser.add_argument(
+        "--pattern-contract-json",
+        type=Path,
+        help="Precomputed runtime pattern catalog dump JSON used to derive the artifact layout.",
+    )
     args = parser.parse_args()
 
     try:
-        pattern_set = resolve_pattern_set(args.pattern_set)
+        pattern_set, _contract = load_runtime_pattern_set(
+            resolve_pattern_set(args.pattern_set),
+            catalog_dump_exe=args.catalog_dump_exe,
+            pattern_contract_json=args.pattern_contract_json,
+        )
         phase_biases = load_phase_biases(args.weights_tsv)
         artifact, checksum = make_artifact(phase_biases, pattern_set)
         args.weights_out.parent.mkdir(parents=True, exist_ok=True)

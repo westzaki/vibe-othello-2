@@ -24,10 +24,6 @@ def fail(message: str) -> None:
     raise RuntimeError(message)
 
 
-def checked_pattern_size(length: int) -> int:
-    return 3**length
-
-
 def run_dump(dump_exe: Path) -> dict[str, Any]:
     result = subprocess.run(
         [str(dump_exe)],
@@ -216,6 +212,7 @@ def check_feature_geometry_shape(contract: dict[str, Any]) -> None:
     pattern_set_id = require_string(contract.get("pattern_set_id"), "pattern_set_id")
     patterns = require_list(contract.get("patterns"), f"{pattern_set_id}.patterns")
     total_instances = 0
+    total_table_entries = 0
     for pattern_index, pattern_any in enumerate(patterns):
         if not isinstance(pattern_any, dict):
             fail(f"{pattern_set_id}.patterns[{pattern_index}] must be an object")
@@ -238,6 +235,7 @@ def check_feature_geometry_shape(contract: dict[str, Any]) -> None:
             fail(f"{pattern_set_id}: feature_instance_count does not match instances")
         if feature_instance_count <= 0:
             fail(f"{pattern_set_id}: pattern has no feature instances")
+        first_instance_squares: list[str] | None = None
         for instance_index, instance_any in enumerate(feature_instances):
             if not isinstance(instance_any, dict):
                 fail(f"{pattern_set_id}: feature instance must be an object")
@@ -253,13 +251,25 @@ def check_feature_geometry_shape(contract: dict[str, Any]) -> None:
             )
             if len(instance_squares) != length:
                 fail(f"{pattern_set_id}: feature instance square count does not match length")
+            if instance_index == 0:
+                first_instance_squares = instance_squares
+        if first_instance_squares != squares:
+            fail(f"{pattern_set_id}: schema squares do not match the first runtime instance")
+        table_size = require_int(
+            pattern.get("table_size"), f"{pattern_set_id}.patterns[{pattern_index}].table_size"
+        )
+        if table_size != 3**length:
+            fail(f"{pattern_set_id}: table_size does not equal 3 ** length")
         total_instances += feature_instance_count
+        total_table_entries += table_size
 
     if require_int(contract.get("feature_instance_count"), f"{pattern_set_id}.feature_instance_count") != total_instances:
         fail(f"{pattern_set_id}: total feature_instance_count mismatch")
+    if require_int(contract.get("total_table_entries"), f"{pattern_set_id}.total_table_entries") != total_table_entries:
+        fail(f"{pattern_set_id}: total_table_entries mismatch")
 
 
-def check_exporter_parity(contract: dict[str, Any]) -> None:
+def check_exporter_metadata(contract: dict[str, Any]) -> None:
     pattern_set_id = require_string(contract.get("pattern_set_id"), "pattern_set_id")
     if require_string(contract.get("index_mode"), f"{pattern_set_id}.index_mode") != "raw":
         fail(f"{pattern_set_id}: exporter parity only covers raw index mode")
@@ -270,44 +280,6 @@ def check_exporter_parity(contract: dict[str, Any]) -> None:
         fail(f"{pattern_set_id}: dump emitted a pattern set missing from exporter catalog")
     if spec.pattern_set_id != pattern_set_id:
         fail(f"{pattern_set_id}: exporter catalog uses a non-canonical pattern_set_id")
-
-    expected_ids = [pattern_id for pattern_id, _ in spec.patterns]
-    expected_lengths = [length for _, length in spec.patterns]
-    expected_table_entries = sum(checked_pattern_size(length) for length in expected_lengths)
-
-    ordered_ids = require_string_list(
-        contract.get("ordered_pattern_ids"), f"{pattern_set_id}.ordered_pattern_ids"
-    )
-    if ordered_ids != expected_ids:
-        fail(f"{pattern_set_id}: ordered pattern ids drifted from exporter catalog")
-
-    patterns = require_list(contract.get("patterns"), f"{pattern_set_id}.patterns")
-    actual_lengths: list[int] = []
-    actual_table_entries = 0
-    for index, pattern_any in enumerate(patterns):
-        if not isinstance(pattern_any, dict):
-            fail(f"{pattern_set_id}.patterns[{index}] must be an object")
-        pattern_id = require_string(pattern_any.get("pattern_id"), f"{pattern_set_id}.patterns[{index}].pattern_id")
-        length = require_int(pattern_any.get("length"), f"{pattern_set_id}.patterns[{index}].length")
-        table_size = require_int(
-            pattern_any.get("table_size"), f"{pattern_set_id}.patterns[{index}].table_size"
-        )
-        if pattern_id != expected_ids[index]:
-            fail(f"{pattern_set_id}: pattern table order drifted at index {index}")
-        if table_size != checked_pattern_size(length):
-            fail(f"{pattern_set_id}: table_size does not equal 3 ** length")
-        actual_lengths.append(length)
-        actual_table_entries += table_size
-
-    if actual_lengths != expected_lengths:
-        fail(f"{pattern_set_id}: pattern lengths drifted from exporter catalog")
-    if actual_table_entries != expected_table_entries:
-        fail(f"{pattern_set_id}: per-pattern table entries drifted from exporter catalog")
-    if (
-        require_int(contract.get("total_table_entries"), f"{pattern_set_id}.total_table_entries")
-        != expected_table_entries
-    ):
-        fail(f"{pattern_set_id}: total table entries drifted from exporter catalog")
 
 
 def main() -> int:
@@ -330,7 +302,7 @@ def main() -> int:
             validate_digest(contract)
             check_pattern_order_in_digest(contract)
             check_feature_geometry_shape(contract)
-            check_exporter_parity(contract)
+            check_exporter_metadata(contract)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         return 1

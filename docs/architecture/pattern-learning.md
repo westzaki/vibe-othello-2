@@ -311,7 +311,11 @@ contributions rather than distinct runtime weights.
 ## Pattern Feature Contract
 
 Pattern feature extraction must use runtime-owned pattern set definitions and
-deterministic ternary indexing.
+deterministic ternary indexing. Runtime evaluation keeps one internal catalog
+for each pattern family: ordered schema definitions and ordered evaluator
+instances are derived from the same entries, and the first instance supplies
+the schema's canonical square list. Training tools consume those projections;
+they do not maintain a second geometry catalog.
 
 The runtime pattern definitions specify:
 
@@ -431,6 +435,10 @@ Exporters convert reviewed local trainer outputs into candidate runtime payloads
 with binary weights and manifest metadata. Export must preserve the runtime
 loader contract: score unit, scale, phase count, pattern set id, weight checksum,
 binary format, and pattern table layout.
+
+An exporter must receive either the runtime catalog dump executable or a stored
+catalog contract JSON. Pattern ids, table lengths, and their order are derived
+from that input rather than repeated in the exporter.
 
 Export may use a positive uint16 fixed-point scale to preserve sub-disc
 updates, and may declare an inclusive fallback-additive phase boundary when
