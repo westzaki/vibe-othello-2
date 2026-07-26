@@ -940,32 +940,24 @@ uint32_t vibe_othello_wasm_analyze_root_moves_v1(
       return VIBE_OTHELLO_WASM_STATUS_INVALID_ARGUMENT;
     }
 
-    const vibe_othello::opponent::Config config{
-        .search =
-            vibe_othello::opponent::SearchConfig{
-                .limits =
-                    vibe_othello::search::SearchLimits{
-                        .max_depth = static_cast<vibe_othello::search::Depth>(max_depth),
-                        .max_nodes = max_nodes,
-                        .max_time = std::chrono::milliseconds{max_time_ms},
-                    },
-                .preset = opponent_preset(search_preset),
-                .exact_endgame_empties = static_cast<std::uint8_t>(exact_endgame_empties),
+    const vibe_othello::opponent::SearchConfig config{
+        .limits =
+            vibe_othello::search::SearchLimits{
+                .max_depth = static_cast<vibe_othello::search::Depth>(max_depth),
+                .max_nodes = max_nodes,
+                .max_time = std::chrono::milliseconds{max_time_ms},
             },
-        .selection =
-            vibe_othello::opponent::SelectionConfig{
-                .best_move_probability_permille = 1000,
-                .candidate_rank_limit = 1,
-                .candidate_percent_permille = 1000,
-            },
+        .preset = opponent_preset(search_preset),
+        .exact_endgame_empties = static_cast<std::uint8_t>(exact_endgame_empties),
     };
 
     vibe_othello::search::SearchSession analysis_session{wasm_search_session_config()};
-    vibe_othello::opponent::MoveResult result =
-        vibe_othello::opponent::choose_move(analysis_session, engine_position, artifact->evaluator,
-                                            config, 0, runtime_identity(*artifact));
-    if (result.status != vibe_othello::opponent::MoveStatus::ok || !result.complete_candidate_set ||
-        !result.move.has_value()) {
+    vibe_othello::opponent::RootAnalysisResult result =
+        vibe_othello::opponent::analyze_root(analysis_session, engine_position, artifact->evaluator,
+                                             config, runtime_identity(*artifact));
+    if (result.status != vibe_othello::opponent::RootAnalysisStatus::ok ||
+        !result.complete_candidate_set || !result.exact_candidate_scores ||
+        !result.search.best_move.has_value()) {
       *out_result = empty_search_result(VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED);
       return VIBE_OTHELLO_WASM_STATUS_SEARCH_FAILED;
     }

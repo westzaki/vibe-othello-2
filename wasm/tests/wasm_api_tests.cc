@@ -804,7 +804,7 @@ TEST_CASE("WASM root analysis returns sorted legal candidates", "[wasm][analysis
   REQUIRE(candidates[0].completed_depth == 2);
   REQUIRE(candidates[1].completed_depth == 2);
   REQUIRE(candidates[0].bound == VIBE_OTHELLO_WASM_BOUND_EXACT);
-  REQUIRE(candidates[1].bound <= VIBE_OTHELLO_WASM_BOUND_UPPER);
+  REQUIRE(candidates[1].bound == VIBE_OTHELLO_WASM_BOUND_EXACT);
   REQUIRE(candidates[0].score_kind == VIBE_OTHELLO_WASM_SCORE_HEURISTIC);
   REQUIRE(candidates[1].score_kind == VIBE_OTHELLO_WASM_SCORE_HEURISTIC);
   REQUIRE(candidates[0].square == result.best_move_square);

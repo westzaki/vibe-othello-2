@@ -8,22 +8,31 @@ analysis profile in reserve for a future coach.
 
 ## Ownership
 
-`engine/opponent` owns search-option construction, full-root candidate
-validation, deterministic human-style preference resolution, rank-weighted
-move selection, and configuration validation. It sits above `search` and
-returns both the chosen move and search diagnostics. If a stopped search does
-not report every legal root candidate, selection fails closed to the search
-best move instead of sampling a partial list.
+`engine/opponent` exposes root analysis and difficulty selection as separate
+operations above `search`. `analyze_root` owns search-option construction and
+full-root candidate validation, and returns a policy-neutral analysis with the
+search result, candidate completeness, exact-bound coverage, and ProbCut state.
+`select_move` consumes that immutable result plus a selection profile and
+caller-owned random key; one analysis may therefore be reused across multiple
+difficulty policies without another search. `choose_move` remains the CPU-turn
+convenience composition of those operations.
 
-The deterministic best-move, corner-preference, and immediate-flip-preference
-draws are resolved before search because their inputs only depend on the legal
-candidate mask, configuration, and caller-owned key. When the result is known
-to remain rank one, the midgame uses single-PV reporting: search still visits
-every legal root move, but non-best siblings may keep bounds instead of being
-re-searched solely to publish exact scores. A forced corner or non-best draw
-retains exact all-root reporting. The fast path is also disabled when normalized
-ProbCut has a calibrated depth reachable below the requested root depth, because
-a selective scout bound may require the full-window root re-search to correct a
+Difficulty selection owns deterministic human-style preference resolution and
+rank-weighted move selection. If an analysis does not report every legal root
+candidate, or a non-best policy receives candidates without exact bounds,
+selection fails closed to the search best move instead of sampling unsafe
+reports.
+
+For `choose_move`, deterministic best-move, corner-preference, and
+immediate-flip-preference draws are resolved before analysis because their
+inputs only depend on the legal candidate mask, configuration, and caller-owned
+key. When the result is known to remain rank one, the midgame uses single-PV
+reporting: search still visits every legal root move, but non-best siblings may
+keep bounds instead of being re-searched solely to publish exact scores. An
+explicit `analyze_root` call, a forced corner, or a non-best draw retains exact
+all-root reporting. The fast path is also disabled when normalized ProbCut has
+a calibrated depth reachable below the requested root depth, because a
+selective scout bound may require the full-window root re-search to correct a
 false cut. A configured profile whose shallow root limit cannot reach any such
 depth remains on the fast path. Root exact-endgame solves retain all-root
 reporting so their complete solved candidate set remains available for
@@ -107,6 +116,8 @@ under `docs/experiments/`.
   are invalid because depth zero has no ranked root candidates.
 * Exact root search requires a node or time limit.
 * Move selection only uses a complete legal candidate set.
+* Root analysis does not accept or apply a difficulty selection profile.
+* A completed root analysis may be reused by multiple selection profiles.
 * Level 1 always promotes a legal corner and always applies immediate-flip
   preference to a non-best draw.
 * Level 10 applies neither human-style preference and always selects search

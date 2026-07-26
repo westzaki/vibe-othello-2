@@ -183,14 +183,13 @@ TEST_CASE("best-only strength does not prefer a lower-ranked corner", "[opponent
                  result.move->square.index == 56 || result.move->square.index == 63));
 }
 
-TEST_CASE("flip-count preference makes human-like greedy non-best choices", "[opponent]") {
+TEST_CASE("root analysis can be reused across independent difficulty selections", "[opponent]") {
   const board_core::Position position =
       position_after_fixed_choices({3, 2, 1, 0, 2, 3, 0, 1, 2, 0});
   REQUIRE_FALSE((board_core::legal_moves(position) & UINT64_C(0x8100000000000081)) != 0);
 
   ZeroEvaluator evaluator;
-  search::SearchSession search_rank_session;
-  search::SearchSession flip_count_session;
+  search::SearchSession analysis_session;
   const SelectionConfig search_rank{
       .best_move_probability_permille = 0,
       .candidate_rank_limit = 0,
@@ -201,11 +200,14 @@ TEST_CASE("flip-count preference makes human-like greedy non-best choices", "[op
   SelectionConfig flip_count = search_rank;
   flip_count.flip_count_preference_permille = 1000;
 
-  const MoveResult ranked =
-      choose_move(search_rank_session, position, evaluator, depth_one_config(search_rank), 3);
-  const MoveResult greedy =
-      choose_move(flip_count_session, position, evaluator, depth_one_config(flip_count), 3);
+  const RootAnalysisResult analysis =
+      analyze_root(analysis_session, position, evaluator, depth_one_config(search_rank).search);
+  const MoveResult ranked = select_move(position, analysis, search_rank, 3);
+  const MoveResult greedy = select_move(position, analysis, flip_count, 3);
 
+  REQUIRE(analysis.status == RootAnalysisStatus::ok);
+  REQUIRE(analysis.complete_candidate_set);
+  REQUIRE(analysis.exact_candidate_scores);
   REQUIRE(ranked.status == MoveStatus::ok);
   REQUIRE(greedy.status == MoveStatus::ok);
   REQUIRE(ranked.move.has_value());
@@ -389,6 +391,8 @@ TEST_CASE("opponent rejects malformed selection and unbounded search configs", "
   REQUIRE_FALSE(is_valid(config));
   search::SearchSession node_only_session;
   DiscDiffEvaluator evaluator;
+  REQUIRE(analyze_root(node_only_session, board_core::initial_position(), evaluator, config.search)
+              .status == RootAnalysisStatus::invalid_config);
   REQUIRE(
       choose_move(node_only_session, board_core::initial_position(), evaluator, config, 0).status ==
       MoveStatus::invalid_config);
@@ -420,6 +424,10 @@ TEST_CASE("opponent rejects malformed selection and unbounded search configs", "
   config = depth_one_config(SelectionConfig{});
   config.selection.flip_count_preference_permille = 1001;
   REQUIRE_FALSE(is_valid(config));
+  RootAnalysisResult analysis;
+  analysis.status = RootAnalysisStatus::ok;
+  REQUIRE(select_move(board_core::initial_position(), analysis, config.selection, 0).status ==
+          MoveStatus::invalid_config);
 }
 
 TEST_CASE("full opponent presets reserve wider exact roots and all-root reporting", "[opponent]") {
