@@ -231,22 +231,31 @@ identify a single intervening move and apply opening display policy without
 parsing the position key or moving UI policy into the Worker.
 
 The position bar maps heuristic output to four stable presentation stages:
-`ほぼ互角`, `少し有利`, `有利`, and `かなり有利`. Values with absolute
-magnitude at most three stay in the nearly-even dead zone. The adapter forces
-the first four moves to the neutral stage and linearly restores sensitivity
-from 9 through 20 occupied squares. This is a conservative display policy, not
-statistical calibration. Stage-specific fixed bar widths prevent raw score
-noise inside a stage from moving the meter. CPU games render the same fixed-
-color value from the human perspective as `あなた` or `CPU`.
+`ほぼ互角`, `少し有利`, `有利`, and `かなり有利`. The stateful adapter uses
+hysteresis around each boundary. From neutral it enters slight advantage at
+absolute display value 5 and returns at 2. Slight becomes advantage at 11 and
+returns at 7; advantage becomes strong at 19 and returns at 14. The rules are
+symmetric for Black and White and may traverse multiple stages immediately for
+a large change. Exact terminal disc differences bypass hysteresis. The adapter
+also forces the first four moves to the neutral stage and linearly restores
+sensitivity from 9 through 20 occupied squares. This is a conservative display
+policy, not statistical calibration. Stage-specific fixed bar widths plus
+hysteresis prevent raw score noise inside or near a stage boundary from moving
+the meter. CPU games render the same fixed-color value from the human
+perspective as `あなた` or `CPU`.
 
-The hook retains the previous successfully evaluated position and, in CPU
-games, the latest consecutive pair produced by a human move. The human pair
-remains the displayed feedback through the CPU reply and into the next human
-turn. When occupied count increases by exactly one, the adapter uses the
-previous side to move as the mover and renders an arrow-marked stage-change
-explanation. Pass-only or skipped evaluations are not attributed to one move.
-The raw heuristic value is available only in collapsed details and is labeled
-black-perspective and uncalibrated. Exact disc differences still use the
+The hook retains the previous successfully evaluated position, the last visible
+stage, and, in CPU games, the latest consecutive pair produced by a human move.
+Before starting CPU search it evaluates the human-move position and records the
+comparison without changing the displayed evaluation or stage. After the CPU
+reply is revealed, the next human-turn position is evaluated against the last
+visible stage and updates the bar once. The human pair remains the displayed
+feedback through the CPU reply and into the next human turn. Terminal positions
+update immediately. When occupied count increases by exactly one, the adapter
+uses the previous side to move as the mover and renders an arrow-marked stage-
+change explanation. Pass-only or skipped evaluations are not attributed to one
+move. The raw heuristic value is available only in collapsed details and is
+labeled black-perspective and uncalibrated. Exact disc differences still use the
 physical `-64...+64` bar range and exact-result wording. Neither route claims
 calibrated win probability.
 

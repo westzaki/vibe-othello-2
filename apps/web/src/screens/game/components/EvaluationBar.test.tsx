@@ -28,6 +28,7 @@ describe("EvaluationBar", () => {
       <EvaluationBar
         config={{ mode: "twoPlayers" }}
         evaluation={evaluation(8)}
+        stage={1}
         comparison={null}
         loading={false}
         failed={false}
@@ -53,9 +54,12 @@ describe("EvaluationBar", () => {
           coachEnabled: false,
         }}
         evaluation={evaluation(6, "heuristic", 26, "black")}
+        stage={1}
         comparison={{
           previous: evaluation(2, "heuristic", 24, "black"),
           current: evaluation(-12, "heuristic", 25, "white"),
+          previousStage: 0,
+          currentStage: -2,
         }}
         loading={false}
         failed={false}
@@ -77,6 +81,7 @@ describe("EvaluationBar", () => {
       <EvaluationBar
         config={{ mode: "twoPlayers" }}
         evaluation={evaluation(-14, "exactDiscDiff", 64, "white")}
+        stage={-2}
         comparison={null}
         loading={false}
         failed={false}
@@ -93,6 +98,7 @@ describe("EvaluationBar", () => {
       <EvaluationBar
         config={{ mode: "twoPlayers" }}
         evaluation={null}
+        stage={null}
         comparison={null}
         loading={false}
         failed

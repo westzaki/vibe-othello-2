@@ -6,6 +6,9 @@ import {
   displayValueForEvaluation,
   evaluationChangePresentation,
   evaluationPresentation,
+  nextAdvantageStage,
+  type AdvantageStage,
+  type EvaluationComparison,
 } from "./evaluationDisplay";
 
 const twoPlayers: GameConfig = { mode: "twoPlayers" };
@@ -28,18 +31,17 @@ function evaluation(
 
 describe("evaluationPresentation", () => {
   it.each([
-    { value: -3, expected: "ほぼ互角" },
-    { value: 3, expected: "ほぼ互角" },
-    { value: 4, expected: "黒が少し有利" },
-    { value: 9, expected: "黒が有利" },
-    { value: 17, expected: "黒がかなり有利" },
-    { value: -4, expected: "白が少し有利" },
-    { value: -9, expected: "白が有利" },
-    { value: -17, expected: "白がかなり有利" },
-  ])("maps $value to $expected", ({ value, expected }) => {
-    expect(evaluationPresentation(evaluation(value), twoPlayers).summary).toBe(
-      expected,
-    );
+    { stage: 0 as const, expected: "ほぼ互角" },
+    { stage: 1 as const, expected: "黒が少し有利" },
+    { stage: 2 as const, expected: "黒が有利" },
+    { stage: 3 as const, expected: "黒がかなり有利" },
+    { stage: -1 as const, expected: "白が少し有利" },
+    { stage: -2 as const, expected: "白が有利" },
+    { stage: -3 as const, expected: "白がかなり有利" },
+  ])("maps stage $stage to $expected", ({ stage, expected }) => {
+    expect(
+      evaluationPresentation(evaluation(stage * 10), twoPlayers, stage).summary,
+    ).toBe(expected);
   });
 
   it("uses the human perspective in CPU games", () => {
@@ -50,10 +52,10 @@ describe("evaluationPresentation", () => {
       coachEnabled: false,
     };
 
-    expect(evaluationPresentation(evaluation(-6), config).summary).toBe(
+    expect(evaluationPresentation(evaluation(-6), config, -1).summary).toBe(
       "あなたが少し有利",
     );
-    expect(evaluationPresentation(evaluation(12), config).summary).toBe(
+    expect(evaluationPresentation(evaluation(12), config, 2).summary).toBe(
       "CPUが有利",
     );
   });
@@ -88,6 +90,30 @@ describe("evaluationPresentation", () => {
   });
 });
 
+describe("evaluation stage hysteresis", () => {
+  it("keeps 3 -> 4 -> 3 -> 4 centered", () => {
+    expect(stagesFor([3, 4, 3, 4])).toEqual([0, 0, 0, 0]);
+  });
+
+  it("moves from even to slight advantage only after reaching 5", () => {
+    expect(stagesFor([3, 6])).toEqual([0, 1]);
+  });
+
+  it("uses separate rising and falling boundaries", () => {
+    expect(stagesFor([6, 10, 11, 18, 19, 15, 14, 8, 7, 3, 2])).toEqual([
+      1, 1, 2, 2, 3, 3, 2, 2, 1, 1, 0,
+    ]);
+    expect(stagesFor([-6, -10, -11, -18, -19, -15, -14, -8, -7, -3, -2]))
+      .toEqual([-1, -1, -2, -2, -3, -3, -2, -2, -1, -1, 0]);
+  });
+
+  it("ignores hysteresis for exact terminal values", () => {
+    expect(
+      nextAdvantageStage(evaluation(-14, 64, "white", "exactDiscDiff"), 3),
+    ).toBe(-2);
+  });
+});
+
 describe("evaluationChangePresentation", () => {
   const cpuGame: GameConfig = {
     mode: "cpu",
@@ -98,8 +124,12 @@ describe("evaluationChangePresentation", () => {
 
   it("explains when the human move changes the displayed stage", () => {
     const change = evaluationChangePresentation(
-      evaluation(2, 24, "black"),
-      evaluation(-12, 25, "white"),
+      comparison(
+        evaluation(2, 24, "black"),
+        evaluation(-12, 25, "white"),
+        0,
+        -2,
+      ),
       cpuGame,
     );
 
@@ -111,8 +141,12 @@ describe("evaluationChangePresentation", () => {
 
   it("labels a stable CPU move without exposing raw movement", () => {
     const change = evaluationChangePresentation(
-      evaluation(-5, 24, "white"),
-      evaluation(-7, 25, "black"),
+      comparison(
+        evaluation(-5, 24, "white"),
+        evaluation(-7, 25, "black"),
+        -1,
+        -1,
+      ),
       cpuGame,
     );
 
@@ -125,17 +159,42 @@ describe("evaluationChangePresentation", () => {
   it("does not attribute skipped or pass-only positions to one move", () => {
     expect(
       evaluationChangePresentation(
-        evaluation(2, 24, "black"),
-        evaluation(12, 26, "black"),
+        comparison(
+          evaluation(2, 24, "black"),
+          evaluation(12, 26, "black"),
+          0,
+          2,
+        ),
         cpuGame,
       ),
     ).toBeNull();
     expect(
       evaluationChangePresentation(
-        evaluation(2, 24, "black"),
-        evaluation(2, 24, "white"),
+        comparison(
+          evaluation(2, 24, "black"),
+          evaluation(2, 24, "white"),
+          0,
+          0,
+        ),
         cpuGame,
       ),
     ).toBeNull();
   });
 });
+
+function stagesFor(values: number[]): AdvantageStage[] {
+  let stage: AdvantageStage | null = null;
+  return values.map((value) => {
+    stage = nextAdvantageStage(evaluation(value), stage);
+    return stage;
+  });
+}
+
+function comparison(
+  previous: PositionEvaluation,
+  current: PositionEvaluation,
+  previousStage: AdvantageStage,
+  currentStage: AdvantageStage,
+): EvaluationComparison {
+  return { previous, current, previousStage, currentStage };
+}

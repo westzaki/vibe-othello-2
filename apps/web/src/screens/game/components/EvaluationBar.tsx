@@ -4,16 +4,14 @@ import styles from "../GameScreen.module.css";
 import {
   evaluationChangePresentation,
   evaluationPresentation,
+  type AdvantageStage,
+  type EvaluationComparison,
 } from "../model/evaluationDisplay";
-
-interface EvaluationComparison {
-  previous: PositionEvaluation;
-  current: PositionEvaluation;
-}
 
 interface EvaluationBarProps {
   config: GameConfig;
   evaluation: PositionEvaluation | null;
+  stage: AdvantageStage | null;
   comparison: EvaluationComparison | null;
   loading: boolean;
   failed: boolean;
@@ -22,20 +20,16 @@ interface EvaluationBarProps {
 export function EvaluationBar({
   config,
   evaluation,
+  stage,
   comparison,
   loading,
   failed,
 }: EvaluationBarProps) {
   const presentation =
-    evaluation === null ? null : evaluationPresentation(evaluation, config);
-  const change =
-    comparison === null
+    evaluation === null || stage === null
       ? null
-      : evaluationChangePresentation(
-          comparison.previous,
-          comparison.current,
-          config,
-        );
+      : evaluationPresentation(evaluation, config, stage);
+  const change = evaluationChangePresentation(comparison, config);
   const summary =
     presentation?.summary ??
     (failed ? "形勢を表示できません" : "形勢を計算中");

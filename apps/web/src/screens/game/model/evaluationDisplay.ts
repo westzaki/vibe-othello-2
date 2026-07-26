@@ -9,6 +9,12 @@ const FULL_OPENING_CONFIDENCE_AT_OCCUPIED = 20;
 const NEARLY_EVEN_MAX = 3;
 const SLIGHT_ADVANTAGE_MAX = 8;
 const ADVANTAGE_MAX = 16;
+const EVEN_TO_SLIGHT = 5;
+const SLIGHT_TO_EVEN = 2;
+const SLIGHT_TO_ADVANTAGE = 11;
+const ADVANTAGE_TO_SLIGHT = 7;
+const ADVANTAGE_TO_STRONG = 19;
+const STRONG_TO_ADVANTAGE = 14;
 
 export type AdvantageStage = -3 | -2 | -1 | 0 | 1 | 2 | 3;
 
@@ -24,12 +30,22 @@ export interface EvaluationChangePresentation {
   text: string;
 }
 
+export interface EvaluationComparison {
+  previous: PositionEvaluation;
+  current: PositionEvaluation;
+  previousStage: AdvantageStage;
+  currentStage: AdvantageStage;
+}
+
 export function evaluationPresentation(
   evaluation: PositionEvaluation,
   config: GameConfig,
+  displayedStage?: AdvantageStage,
 ): EvaluationPresentation {
-  const displayValue = displayValueForEvaluation(evaluation);
-  const stage = advantageStage(displayValue);
+  const stage =
+    evaluation.kind === "exactDiscDiff"
+      ? advantageStage(evaluation.value)
+      : (displayedStage ?? nextAdvantageStage(evaluation, null));
 
   return {
     summary:
@@ -46,19 +62,17 @@ export function evaluationPresentation(
 }
 
 export function evaluationChangePresentation(
-  previous: PositionEvaluation | null,
-  current: PositionEvaluation,
+  comparison: EvaluationComparison | null,
   config: GameConfig,
 ): EvaluationChangePresentation | null {
-  if (
-    previous === null ||
-    current.occupiedCount !== previous.occupiedCount + 1
-  ) {
+  if (comparison === null) {
     return null;
   }
 
-  const previousStage = advantageStage(displayValueForEvaluation(previous));
-  const currentStage = advantageStage(displayValueForEvaluation(current));
+  const { previous, current, previousStage, currentStage } = comparison;
+  if (current.occupiedCount !== previous.occupiedCount + 1) {
+    return null;
+  }
   const actor = previous.sideToMove;
   const actorName = playerName(actor, config);
 
@@ -75,6 +89,26 @@ export function evaluationChangePresentation(
     indicator: actorRelativeChange > 0 ? "↗" : "↘",
     text: `${actorName}の直前の手で、形勢が「${stageSummary(previousStage, config)}」から「${stageSummary(currentStage, config)}」へ傾きました`,
   };
+}
+
+export function nextAdvantageStage(
+  evaluation: PositionEvaluation,
+  previousStage: AdvantageStage | null,
+): AdvantageStage {
+  const value = displayValueForEvaluation(evaluation);
+  if (evaluation.kind === "exactDiscDiff") {
+    return advantageStage(value);
+  }
+
+  let stage = previousStage ?? 0;
+  for (let step = 0; step < 7; step += 1) {
+    const next = adjacentStageForValue(stage, value);
+    if (next === stage) {
+      return stage;
+    }
+    stage = next;
+  }
+  return stage;
 }
 
 export function displayValueForEvaluation(
@@ -112,6 +146,43 @@ export function advantageStage(value: number): AdvantageStage {
     return (direction * 2) as -2 | 2;
   }
   return (direction * 3) as -3 | 3;
+}
+
+function adjacentStageForValue(
+  stage: AdvantageStage,
+  value: number,
+): AdvantageStage {
+  switch (stage) {
+    case 3:
+      return value <= STRONG_TO_ADVANTAGE ? 2 : 3;
+    case 2:
+      if (value >= ADVANTAGE_TO_STRONG) {
+        return 3;
+      }
+      return value <= ADVANTAGE_TO_SLIGHT ? 1 : 2;
+    case 1:
+      if (value >= SLIGHT_TO_ADVANTAGE) {
+        return 2;
+      }
+      return value <= SLIGHT_TO_EVEN ? 0 : 1;
+    case 0:
+      if (value >= EVEN_TO_SLIGHT) {
+        return 1;
+      }
+      return value <= -EVEN_TO_SLIGHT ? -1 : 0;
+    case -1:
+      if (value <= -SLIGHT_TO_ADVANTAGE) {
+        return -2;
+      }
+      return value >= -SLIGHT_TO_EVEN ? 0 : -1;
+    case -2:
+      if (value <= -ADVANTAGE_TO_STRONG) {
+        return -3;
+      }
+      return value >= -ADVANTAGE_TO_SLIGHT ? -1 : -2;
+    case -3:
+      return value >= -STRONG_TO_ADVANTAGE ? -2 : -3;
+  }
 }
 
 function stageSummary(stage: AdvantageStage, config: GameConfig): string {

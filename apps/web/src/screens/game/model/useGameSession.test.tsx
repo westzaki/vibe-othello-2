@@ -230,6 +230,7 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: evaluation(afterMove, -6),
+        stage: 0,
       }),
     );
 
@@ -241,6 +242,7 @@ describe("useGameSession", () => {
     expect(result.current.evaluationState).toEqual({
       phase: "ready",
       evaluation: evaluation(afterMove, -6),
+      stage: 0,
     });
   });
 
@@ -275,9 +277,10 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: initialEvaluation,
+        stage: 0,
       }),
     );
-    expect(result.current.previousEvaluation).toBeNull();
+    expect(result.current.latestEvaluationComparison).toBeNull();
 
     await act(async () => {
       await result.current.play(19);
@@ -286,10 +289,16 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: afterMoveEvaluation,
+        stage: -2,
       }),
     );
 
-    expect(result.current.previousEvaluation).toEqual(initialEvaluation);
+    expect(result.current.latestEvaluationComparison).toEqual({
+      previous: initialEvaluation,
+      current: afterMoveEvaluation,
+      previousStage: 0,
+      currentStage: -2,
+    });
   });
 
   it("retains the human move comparison in a CPU game", async () => {
@@ -330,6 +339,7 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: beforeEvaluation,
+        stage: 0,
       }),
     );
 
@@ -340,14 +350,152 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: afterEvaluation,
+        stage: -2,
       }),
     );
 
     expect(result.current.lastHumanMoveEvaluationComparison).toEqual({
       previous: beforeEvaluation,
       current: afterEvaluation,
+      previousStage: 0,
+      currentStage: -2,
     });
     expect(client.cpuMove).not.toHaveBeenCalled();
+  });
+
+  it("does not update the visible bar for the position immediately after a human move", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterHuman = snapshot("white", [18], 25);
+    const initialEvaluation = evaluation(initial, 3);
+    const humanMoveEvaluation = evaluation(afterHuman, -12);
+    const evaluatePosition = vi
+      .fn()
+      .mockResolvedValueOnce(initialEvaluation)
+      .mockResolvedValueOnce(humanMoveEvaluation);
+    const cpuMove = vi.fn(() => new Promise<never>(() => undefined));
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove,
+      analyzeCoach: vi.fn(),
+      evaluatePosition,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        },
+        { createClient, evaluationEnabled: true, reducedMotion: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      }),
+    );
+
+    act(() => {
+      void result.current.play(19);
+    });
+    await waitFor(() => expect(evaluatePosition).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(cpuMove).toHaveBeenCalledOnce());
+
+    expect(result.current.evaluationState).toEqual({
+      phase: "ready",
+      evaluation: initialEvaluation,
+      stage: 0,
+    });
+    expect(result.current.lastHumanMoveEvaluationComparison).toEqual({
+      previous: initialEvaluation,
+      current: humanMoveEvaluation,
+      previousStage: 0,
+      currentStage: -2,
+    });
+  });
+
+  it("updates the visible bar once after the CPU reply returns control to the human", async () => {
+    const initial = snapshot("black", [19], 24);
+    const afterHuman = snapshot("white", [18], 25);
+    const afterCpu = snapshot("black", [17], 26);
+    const initialEvaluation = evaluation(initial, 3);
+    const humanMoveEvaluation = evaluation(afterHuman, -12);
+    const cpuEvaluation = evaluation(afterCpu, 6);
+    const evaluatePosition = vi
+      .fn()
+      .mockResolvedValueOnce(initialEvaluation)
+      .mockResolvedValueOnce(humanMoveEvaluation)
+      .mockResolvedValueOnce(cpuEvaluation);
+    const cpuMove = vi.fn().mockResolvedValue({
+      snapshot: afterCpu,
+      cpuMove: {
+        sideToMoveBefore: "white",
+        kind: "move",
+        squareIndex: 18,
+        search: null,
+      },
+    });
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn().mockResolvedValue(initial),
+      applyMove: vi.fn().mockResolvedValue(afterHuman),
+      applyPass: vi.fn(),
+      cpuMove,
+      analyzeCoach: vi.fn(),
+      evaluatePosition,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(
+        {
+          mode: "cpu",
+          humanColor: "black",
+          difficulty: 5,
+          coachEnabled: false,
+        },
+        { createClient, evaluationEnabled: true, reducedMotion: true },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: initialEvaluation,
+        stage: 0,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: cpuEvaluation,
+        stage: 1,
+      }),
+    );
+
+    expect(evaluatePosition).toHaveBeenCalledTimes(3);
+    expect(cpuMove).toHaveBeenCalledOnce();
+    expect(result.current.lastHumanMoveEvaluationComparison).toEqual({
+      previous: initialEvaluation,
+      current: humanMoveEvaluation,
+      previousStage: 0,
+      currentStage: -2,
+    });
   });
 
   it("keeps the ready evaluation when restarting the same initial position", async () => {
@@ -377,6 +525,7 @@ describe("useGameSession", () => {
       expect(result.current.evaluationState).toEqual({
         phase: "ready",
         evaluation: initialEvaluation,
+        stage: 0,
       }),
     );
 
@@ -392,6 +541,7 @@ describe("useGameSession", () => {
     expect(result.current.evaluationState).toEqual({
       phase: "ready",
       evaluation: initialEvaluation,
+      stage: 0,
     });
     expect(evaluatePosition).toHaveBeenCalledOnce();
   });
