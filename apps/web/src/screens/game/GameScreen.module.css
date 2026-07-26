@@ -358,20 +358,25 @@
 }
 
 .statusBanner {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  left: 50%;
   display: flex;
   width: fit-content;
-  max-width: min(100%, 610px);
+  max-width: calc(100% - 28px);
   min-height: 46px;
   gap: 9px;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 14px;
   border: 2px solid #fff;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.75);
   box-shadow: 0 6px 16px rgb(90 67 48 / 0.08);
   padding: 6px 15px 6px 8px;
+  pointer-events: none;
   text-align: left;
+  transform: translateX(-50%);
 }
 
 .statusBusy {
@@ -918,7 +923,6 @@
 
   .statusBanner {
     justify-content: flex-start;
-    margin-bottom: 15px;
     border-radius: 16px;
   }
 
