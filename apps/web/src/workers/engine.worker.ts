@@ -1,7 +1,7 @@
 import type { EngineRequest, EngineResponse } from "./protocol";
 import {
-  EngineWorkerRuntime,
-  type EngineWorkerDispatchResult,
+  EngineRuntime,
+  type EngineDispatchResult,
 } from "./engineWorkerRuntime";
 
 type WorkerGlobal = {
@@ -13,15 +13,10 @@ type WorkerGlobal = {
 };
 
 const workerGlobal = self as unknown as WorkerGlobal;
-const runtime = new EngineWorkerRuntime();
-let requestQueue: Promise<void> = Promise.resolve();
+const runtime = new EngineRuntime();
 
 workerGlobal.addEventListener("message", (event) => {
-  if (event.data.command === "evaluatePosition") {
-    void handleRequest(event.data);
-    return;
-  }
-  requestQueue = requestQueue.then(() => handleRequest(event.data)).catch(() => undefined);
+  void handleRequest(event.data);
 });
 
 async function handleRequest(request: EngineRequest): Promise<void> {
@@ -42,7 +37,7 @@ async function handleRequest(request: EngineRequest): Promise<void> {
 
 function successResponse(
   request: EngineRequest,
-  result: EngineWorkerDispatchResult,
+  result: EngineDispatchResult,
 ): EngineResponse {
   if ("evaluation" in result) {
     return {

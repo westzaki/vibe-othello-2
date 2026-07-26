@@ -1,14 +1,16 @@
 import type {
   WasmApplyMoveResult,
   WasmCore,
+  WasmEvaluationArtifact,
+  WasmOpponentMoveResult,
   WasmPosition,
   WasmPositionQuery,
 } from "@vibe-othello/wasm-core";
 import { expect, it, vi } from "vitest";
 
 import {
-  EngineWorkerRuntime,
-  type EngineWorkerDispatchResult,
+  EngineRuntime,
+  type EngineDispatchResult,
 } from "./engineWorkerRuntime";
 import type { BoardSnapshot } from "./protocol";
 
@@ -23,7 +25,24 @@ const positionAfterMove: WasmPosition = {
   sideToMove: "white",
 };
 
-function boardSnapshot(result: EngineWorkerDispatchResult): BoardSnapshot {
+const opponentMove: WasmOpponentMoveResult = {
+  hasBestMove: true,
+  bestMoveSquare: 19,
+  isPass: false,
+  score: 2,
+  completedDepth: 1,
+  nodes: 10n,
+  elapsedMs: 1,
+  stopped: false,
+  exact: false,
+  probcutEnabled: false,
+  scoreKind: "heuristic",
+  bound: "exact",
+  selectedRank: 1,
+  candidateCount: 4,
+};
+
+function boardSnapshot(result: EngineDispatchResult): BoardSnapshot {
   if (!("positionKey" in result)) {
     throw new Error("Expected a direct board snapshot result.");
   }
@@ -60,7 +79,7 @@ it("keeps engine session state behind the worker transport boundary", async () =
     .mockReturnValueOnce(11n)
     .mockReturnValueOnce(12n)
     .mockReturnValueOnce(13n);
-  const runtime = new EngineWorkerRuntime({
+  const runtime = new EngineRuntime({
     loadCore: async () => engine,
     newGameSeed,
   });
@@ -80,4 +99,116 @@ it("keeps engine session state behind the worker transport boundary", async () =
   expect(applyMove).toHaveBeenCalledWith(initialPosition, 19);
   expect(initialPositionFactory).toHaveBeenCalledTimes(2);
   expect(newGameSeed).toHaveBeenCalledTimes(3);
+});
+
+it("serializes mutations and resets the seed and ply at a game boundary", async () => {
+  const query: WasmPositionQuery = {
+    legalMoves: 1n << 19n,
+    hasLegalMove: true,
+    isTerminal: false,
+  };
+  const moveResult: WasmApplyMoveResult = {
+    position: positionAfterMove,
+    flipped: 1n << 27n,
+    ...query,
+  };
+  const initialPositionFactory = vi.fn(() => initialPosition);
+  const engine = {
+    initialPosition: initialPositionFactory,
+    queryPosition: vi.fn(() => query),
+    applyMove: vi.fn(() => moveResult),
+  } as unknown as WasmCore;
+  const chooseOpponentMove = vi.fn(() => opponentMove);
+  const resetSearchSession = vi.fn();
+  const artifact = {
+    chooseOpponentMove,
+    resetSearchSession,
+  } as unknown as WasmEvaluationArtifact;
+  let resolveArtifact: ((artifact: WasmEvaluationArtifact) => void) | undefined;
+  const artifactPromise = new Promise<WasmEvaluationArtifact>((resolve) => {
+    resolveArtifact = resolve;
+  });
+  const loadEvaluationArtifact = vi.fn(async () => artifactPromise);
+  const newGameSeed = vi.fn<() => bigint>()
+    .mockReturnValueOnce(21n)
+    .mockReturnValueOnce(22n)
+    .mockReturnValueOnce(23n);
+  const runtime = new EngineRuntime({
+    loadCore: async () => engine,
+    loadEvaluationArtifact,
+    newGameSeed,
+  });
+
+  await runtime.dispatch({ command: "init" });
+  const cpuMove = runtime.dispatch({ command: "cpuMove", difficulty: 5 });
+  const reset = runtime.dispatch({ command: "reset" });
+  await vi.waitFor(() => expect(loadEvaluationArtifact).toHaveBeenCalledOnce());
+
+  expect(initialPositionFactory).toHaveBeenCalledOnce();
+  if (resolveArtifact === undefined) {
+    throw new Error("Artifact request did not start.");
+  }
+  resolveArtifact(artifact);
+  await cpuMove;
+  await reset;
+
+  expect(chooseOpponentMove).toHaveBeenNthCalledWith(
+    1,
+    initialPosition,
+    expect.anything(),
+    22n,
+    0,
+  );
+  expect(initialPositionFactory).toHaveBeenCalledTimes(2);
+  expect(resetSearchSession).toHaveBeenCalledOnce();
+
+  await runtime.dispatch({ command: "cpuMove", difficulty: 5 });
+  expect(chooseOpponentMove).toHaveBeenNthCalledWith(
+    2,
+    initialPosition,
+    expect.anything(),
+    23n,
+    0,
+  );
+});
+
+it("retries artifact loading after a failure without poisoning the queue", async () => {
+  const query: WasmPositionQuery = {
+    legalMoves: 1n << 19n,
+    hasLegalMove: true,
+    isTerminal: false,
+  };
+  const moveResult: WasmApplyMoveResult = {
+    position: positionAfterMove,
+    flipped: 1n << 27n,
+    ...query,
+  };
+  const engine = {
+    initialPosition: vi.fn(() => initialPosition),
+    queryPosition: vi.fn(() => query),
+    applyMove: vi.fn(() => moveResult),
+  } as unknown as WasmCore;
+  const artifact = {
+    chooseOpponentMove: vi.fn(() => opponentMove),
+  } as unknown as WasmEvaluationArtifact;
+  const loadEvaluationArtifact = vi.fn()
+    .mockRejectedValueOnce(new Error("artifact unavailable"))
+    .mockResolvedValueOnce(artifact);
+  const runtime = new EngineRuntime({
+    loadCore: async () => engine,
+    loadEvaluationArtifact,
+    newGameSeed: () => 31n,
+  });
+
+  await runtime.dispatch({ command: "init" });
+  await expect(
+    runtime.dispatch({ command: "cpuMove", difficulty: 5 }),
+  ).rejects.toThrow("artifact unavailable");
+  await expect(
+    runtime.dispatch({ command: "cpuMove", difficulty: 5 }),
+  ).resolves.toMatchObject({
+    cpuMove: { kind: "move", squareIndex: 19 },
+  });
+
+  expect(loadEvaluationArtifact).toHaveBeenCalledTimes(2);
 });

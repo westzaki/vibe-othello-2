@@ -8,7 +8,6 @@ import {
 } from "../../../engine/workerClient";
 import type {
   BoardSnapshot,
-  CoachAnalysis,
   PositionEvaluation,
 } from "../../../workers/protocol";
 import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
@@ -23,6 +22,7 @@ import {
   type GameOperation,
 } from "./gameSessionReducer";
 import { orchestrateGameTurns } from "./gameTurnOrchestrator";
+import { useCoachRequest } from "./useCoachRequest";
 
 interface GameSessionOptions {
   createClient?: GameEngineClientFactory;
@@ -39,7 +39,6 @@ export function useGameSession(
   }: GameSessionOptions = {},
 ) {
   const [state, dispatch] = useReducer(gameSessionReducer, initialGameSessionState);
-  const [coachState, setCoachState] = useState<CoachState>({ phase: "idle" });
   const [evaluationState, setEvaluationState] = useState<EvaluationState>({
     phase: "idle",
   });
@@ -65,6 +64,16 @@ export function useGameSession(
     (lifecycleId: number) => lifecycleId === lifecycleIdRef.current,
     [],
   );
+  const { coachState, askCoach, resetCoach } = useCoachRequest({
+    enabled: coachEnabled,
+    matchMode,
+    humanColor,
+    state,
+    clientRef,
+    operationInFlightRef,
+    lifecycleIdRef,
+    isCurrentLifecycle,
+  });
   const waitWhileCurrent = useCallback(
     async (milliseconds: number, lifecycleId: number) => {
       await wait(milliseconds);
@@ -170,7 +179,7 @@ export function useGameSession(
     clientRef.current = client;
     operationInFlightRef.current = true;
     dispatch({ type: "initialize" });
-    setCoachState({ phase: "idle" });
+    resetCoach();
     setEvaluationState({ phase: "idle" });
     setLatestEvaluationComparison(null);
     setLastHumanMoveEvaluationComparison(null);
@@ -201,7 +210,7 @@ export function useGameSession(
       }
       client.dispose();
     };
-  }, [createClient, isCurrentLifecycle, settleAutomaticTurns]);
+  }, [createClient, isCurrentLifecycle, resetCoach, settleAutomaticTurns]);
 
   const snapshot = state.snapshot;
   const positionKey = snapshot?.positionKey ?? null;
@@ -331,60 +340,20 @@ export function useGameSession(
   );
 
   const restart = useCallback(async () => {
-    setCoachState({ phase: "idle" });
+    resetCoach();
     setLatestEvaluationComparison(null);
     setLastHumanMoveEvaluationComparison(null);
     await runOperation("reset", (client) => client.reset());
-  }, [runOperation]);
-
-  const askCoach = useCallback(async () => {
-    const client = clientRef.current;
-    const snapshot = state.snapshot;
-    if (
-      client === null ||
-      operationInFlightRef.current ||
-      matchMode !== "cpu" ||
-      !coachEnabled ||
-      state.phase !== "ready" ||
-      snapshot === null ||
-      snapshot.isTerminal ||
-      !snapshot.hasLegalMove ||
-      snapshot.sideToMove !== humanColor
-    ) {
-      return;
-    }
-
-    const lifecycleId = lifecycleIdRef.current;
-    operationInFlightRef.current = true;
-    setCoachState({ phase: "analyzing" });
-    try {
-      const result = await client.analyzeCoach();
-      if (isCurrentLifecycle(lifecycleId)) {
-        setCoachState(
-          result.coachAnalysis.positionKey === snapshot.positionKey
-            ? { phase: "ready", analysis: result.coachAnalysis }
-            : { phase: "idle" },
-        );
-      }
-    } catch (error) {
-      if (isCurrentLifecycle(lifecycleId)) {
-        setCoachState({ phase: "failed", error: errorMessage(error) });
-      }
-    } finally {
-      if (isCurrentLifecycle(lifecycleId)) {
-        operationInFlightRef.current = false;
-      }
-    }
-  }, [coachEnabled, humanColor, isCurrentLifecycle, matchMode, state]);
+  }, [resetCoach, runOperation]);
 
   const playWithCoachReset = useCallback(
     async (squareIndex: number) => {
-      setCoachState({ phase: "idle" });
+      resetCoach();
       setLatestEvaluationComparison(null);
       setLastHumanMoveEvaluationComparison(null);
       await play(squareIndex);
     },
-    [play],
+    [play, resetCoach],
   );
 
   return {
@@ -399,11 +368,7 @@ export function useGameSession(
   };
 }
 
-export type CoachState =
-  | { phase: "idle" }
-  | { phase: "analyzing" }
-  | { phase: "ready"; analysis: CoachAnalysis }
-  | { phase: "failed"; error: string };
+export type { CoachState } from "./useCoachRequest";
 
 export type EvaluationState =
   | { phase: "idle" }
