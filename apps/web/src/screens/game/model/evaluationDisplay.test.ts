@@ -4,11 +4,9 @@ import type { GameConfig } from "../../../domain/game";
 import type { PositionEvaluation } from "../../../workers/protocol";
 import {
   displayValueForEvaluation,
-  evaluationChangePresentation,
   evaluationPresentation,
   nextAdvantageStage,
   type AdvantageStage,
-  type EvaluationComparison,
 } from "./evaluationDisplay";
 
 const twoPlayers: GameConfig = { mode: "twoPlayers" };
@@ -81,12 +79,28 @@ describe("evaluationPresentation", () => {
     expect(displayValueForEvaluation(evaluation(12, 20))).toBe(12);
   });
 
-  it("reports exact terminal disc differences without heuristic staging", () => {
+  it("fills the bar for an exact winner while retaining disc difference details", () => {
     const exact = evaluation(-14, 64, "white", "exactDiscDiff");
     const presentation = evaluationPresentation(exact, twoPlayers);
 
-    expect(presentation.summary).toBe("白の14石差勝ち");
+    expect(presentation.summary).toBe("白の勝ち");
+    expect(presentation.blackShare).toBe(0);
     expect(presentation.rawDetail).toBe("最終石差 白 +14");
+  });
+
+  it("maps exact black wins and draws to win/loss bar shares", () => {
+    expect(
+      evaluationPresentation(
+        evaluation(2, 64, "black", "exactDiscDiff"),
+        twoPlayers,
+      ).blackShare,
+    ).toBe(100);
+    expect(
+      evaluationPresentation(
+        evaluation(0, 64, "black", "exactDiscDiff"),
+        twoPlayers,
+      ).blackShare,
+    ).toBe(50);
   });
 });
 
@@ -114,87 +128,10 @@ describe("evaluation stage hysteresis", () => {
   });
 });
 
-describe("evaluationChangePresentation", () => {
-  const cpuGame: GameConfig = {
-    mode: "cpu",
-    humanColor: "black",
-    difficulty: 5,
-    coachEnabled: false,
-  };
-
-  it("explains when the human move changes the displayed stage", () => {
-    const change = evaluationChangePresentation(
-      comparison(
-        evaluation(2, 24, "black"),
-        evaluation(-12, 25, "white"),
-        0,
-        -2,
-      ),
-      cpuGame,
-    );
-
-    expect(change).toEqual({
-      indicator: "↘",
-      text: "あなたの直前の手で、形勢が「ほぼ互角」から「CPUが有利」へ傾きました",
-    });
-  });
-
-  it("labels a stable CPU move without exposing raw movement", () => {
-    const change = evaluationChangePresentation(
-      comparison(
-        evaluation(-5, 24, "white"),
-        evaluation(-7, 25, "black"),
-        -1,
-        -1,
-      ),
-      cpuGame,
-    );
-
-    expect(change).toEqual({
-      indicator: "→",
-      text: "CPUの直前の手では、形勢はほぼ変わりませんでした",
-    });
-  });
-
-  it("does not attribute skipped or pass-only positions to one move", () => {
-    expect(
-      evaluationChangePresentation(
-        comparison(
-          evaluation(2, 24, "black"),
-          evaluation(12, 26, "black"),
-          0,
-          2,
-        ),
-        cpuGame,
-      ),
-    ).toBeNull();
-    expect(
-      evaluationChangePresentation(
-        comparison(
-          evaluation(2, 24, "black"),
-          evaluation(2, 24, "white"),
-          0,
-          0,
-        ),
-        cpuGame,
-      ),
-    ).toBeNull();
-  });
-});
-
 function stagesFor(values: number[]): AdvantageStage[] {
   let stage: AdvantageStage | null = null;
   return values.map((value) => {
     stage = nextAdvantageStage(evaluation(value), stage);
     return stage;
   });
-}
-
-function comparison(
-  previous: PositionEvaluation,
-  current: PositionEvaluation,
-  previousStage: AdvantageStage,
-  currentStage: AdvantageStage,
-): EvaluationComparison {
-  return { previous, current, previousStage, currentStage };
 }

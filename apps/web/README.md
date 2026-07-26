@@ -46,7 +46,8 @@ output is adapted into `ほぼ互角`, `少し有利`, `有利`, and `かなり�
 stages. Different rising and falling thresholds keep small boundary noise from
 moving the bar back and forth. CPU games name the sides as `あなた` and `CPU`,
 and the bar updates only for positions currently presented for a player to act
-or for a terminal result. The first four moves stay centered, and display
+or for a terminal result. It omits per-move commentary, keeping its height
+stable across turns. The first four moves stay centered, and display
 sensitivity then increases gradually through 20 occupied squares so uncalibrated
 opening-phase changes do not dominate the UI. The raw engine value is available
 only in the collapsed details and is explicitly labeled uncalibrated. Terminal

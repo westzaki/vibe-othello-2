@@ -29,7 +29,6 @@ describe("EvaluationBar", () => {
         config={{ mode: "twoPlayers" }}
         evaluation={evaluation(8)}
         stage={1}
-        comparison={null}
         loading={false}
         failed={false}
       />,
@@ -44,7 +43,7 @@ describe("EvaluationBar", () => {
       .toBeVisible();
   });
 
-  it("uses you and CPU labels and explains the preceding human move", () => {
+  it("uses you and CPU labels without adding move commentary", () => {
     render(
       <EvaluationBar
         config={{
@@ -55,40 +54,33 @@ describe("EvaluationBar", () => {
         }}
         evaluation={evaluation(6, "heuristic", 26, "black")}
         stage={1}
-        comparison={{
-          previous: evaluation(2, "heuristic", 24, "black"),
-          current: evaluation(-12, "heuristic", 25, "white"),
-          previousStage: 0,
-          currentStage: -2,
-        }}
         loading={false}
         failed={false}
       />,
     );
 
     expect(screen.getByText("あなたが少し有利")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "あなたの直前の手で、形勢が「ほぼ互角」から「CPUが有利」へ傾きました",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("↘")).toBeInTheDocument();
+    expect(screen.queryByText(/直前の手/)).not.toBeInTheDocument();
+    expect(screen.getByRole("meter")).toHaveAttribute(
+      "aria-valuetext",
+      "あなたが少し有利",
+    );
   });
 
-  it("labels exact terminal values as the final disc difference", async () => {
+  it("fills the exact winner's bar and keeps disc difference details", async () => {
     const user = userEvent.setup();
     render(
       <EvaluationBar
         config={{ mode: "twoPlayers" }}
         evaluation={evaluation(-14, "exactDiscDiff", 64, "white")}
         stage={-2}
-        comparison={null}
         loading={false}
         failed={false}
       />,
     );
 
-    expect(screen.getByText("白の14石差勝ち")).toBeInTheDocument();
+    expect(screen.getByText("白の勝ち")).toBeInTheDocument();
+    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "0");
     await user.click(screen.getByText("評価の詳細"));
     expect(screen.getByText("最終石差 白 +14")).toBeVisible();
   });
@@ -99,7 +91,6 @@ describe("EvaluationBar", () => {
         config={{ mode: "twoPlayers" }}
         evaluation={null}
         stage={null}
-        comparison={null}
         loading={false}
         failed
       />,

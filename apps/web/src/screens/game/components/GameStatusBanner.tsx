@@ -8,7 +8,9 @@ interface GameStatusBannerProps {
 export function GameStatusBanner({ state }: GameStatusBannerProps) {
   if (
     state.phase === "ready" ||
-    (state.phase === "working" && state.operation === "pass")
+    (state.phase === "working" &&
+      state.operation !== "cpu" &&
+      state.operation !== "reset")
   ) {
     return null;
   }
@@ -29,9 +31,6 @@ export function GameStatusBanner({ state }: GameStatusBannerProps) {
       message = "CPUが考えています…";
     } else if (state.operation === "reset") {
       message = "準備中…";
-    } else {
-      icon = "↻";
-      message = "反映中…";
     }
   }
 

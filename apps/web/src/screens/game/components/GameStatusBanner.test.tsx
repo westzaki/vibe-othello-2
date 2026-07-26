@@ -19,7 +19,7 @@ function snapshot(overrides: Partial<BoardSnapshot> = {}): BoardSnapshot {
 }
 
 describe("GameStatusBanner", () => {
-  it("leaves ready and pass turns to the scoreboard and board overlay", () => {
+  it("omits internal move, undo, and pass processing messages", () => {
     const { rerender } = render(
       <GameStatusBanner
         state={{
@@ -31,6 +31,30 @@ describe("GameStatusBanner", () => {
     );
 
     expect(screen.queryByText("準備中…")).not.toBeInTheDocument();
+
+    rerender(
+      <GameStatusBanner
+        state={{
+          phase: "working",
+          operation: "move",
+          snapshot: snapshot(),
+          error: null,
+        }}
+      />,
+    );
+    expect(screen.queryByText("反映中…")).not.toBeInTheDocument();
+
+    rerender(
+      <GameStatusBanner
+        state={{
+          phase: "working",
+          operation: "undo",
+          snapshot: snapshot(),
+          error: null,
+        }}
+      />,
+    );
+    expect(screen.queryByText("反映中…")).not.toBeInTheDocument();
 
     rerender(
       <GameStatusBanner

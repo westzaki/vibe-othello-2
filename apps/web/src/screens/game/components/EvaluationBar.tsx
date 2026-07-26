@@ -2,17 +2,14 @@ import type { GameConfig } from "../../../domain/game";
 import type { PositionEvaluation } from "../../../workers/protocol";
 import styles from "../GameScreen.module.css";
 import {
-  evaluationChangePresentation,
   evaluationPresentation,
   type AdvantageStage,
-  type EvaluationComparison,
 } from "../model/evaluationDisplay";
 
 interface EvaluationBarProps {
   config: GameConfig;
   evaluation: PositionEvaluation | null;
   stage: AdvantageStage | null;
-  comparison: EvaluationComparison | null;
   loading: boolean;
   failed: boolean;
 }
@@ -21,7 +18,6 @@ export function EvaluationBar({
   config,
   evaluation,
   stage,
-  comparison,
   loading,
   failed,
 }: EvaluationBarProps) {
@@ -29,7 +25,6 @@ export function EvaluationBar({
     evaluation === null || stage === null
       ? null
       : evaluationPresentation(evaluation, config, stage);
-  const change = evaluationChangePresentation(comparison, config);
   const summary =
     presentation?.summary ??
     (failed ? "形勢を表示できません" : "形勢を計算中");
@@ -39,7 +34,6 @@ export function EvaluationBar({
       ? "読み込み中"
       : "準備中";
   const blackShare = presentation?.blackShare ?? 50;
-  const ariaValueText = [summary, change?.text].filter(Boolean).join("。 ");
 
   return (
     <section className={styles.evaluation} aria-label="形勢判断">
@@ -55,7 +49,7 @@ export function EvaluationBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(blackShare)}
-        aria-valuetext={ariaValueText}
+        aria-valuetext={summary}
       >
         <span
           className={styles.evaluationBlack}
@@ -77,12 +71,6 @@ export function EvaluationBar({
           <i className={`${styles.tinyDisc} ${styles.tinyDiscWhite}`} />
         </span>
       </div>
-      {change === null ? null : (
-        <p className={styles.evaluationChange} aria-live="polite">
-          <strong aria-hidden="true">{change.indicator}</strong>
-          <span>{change.text}</span>
-        </p>
-      )}
       {presentation === null ? null : (
         <details className={styles.evaluationDetails}>
           <summary>評価の詳細</summary>

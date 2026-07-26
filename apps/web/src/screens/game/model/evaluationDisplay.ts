@@ -25,18 +25,6 @@ export interface EvaluationPresentation {
   stage: AdvantageStage;
 }
 
-export interface EvaluationChangePresentation {
-  indicator: "↗" | "→" | "↘";
-  text: string;
-}
-
-export interface EvaluationComparison {
-  previous: PositionEvaluation;
-  current: PositionEvaluation;
-  previousStage: AdvantageStage;
-  currentStage: AdvantageStage;
-}
-
 export function evaluationPresentation(
   evaluation: PositionEvaluation,
   config: GameConfig,
@@ -58,36 +46,6 @@ export function evaluationPresentation(
         ? exactBlackShare(evaluation.value)
         : blackShareForStage(stage),
     stage,
-  };
-}
-
-export function evaluationChangePresentation(
-  comparison: EvaluationComparison | null,
-  config: GameConfig,
-): EvaluationChangePresentation | null {
-  if (comparison === null) {
-    return null;
-  }
-
-  const { previous, current, previousStage, currentStage } = comparison;
-  if (current.occupiedCount !== previous.occupiedCount + 1) {
-    return null;
-  }
-  const actor = previous.sideToMove;
-  const actorName = playerName(actor, config);
-
-  if (currentStage === previousStage) {
-    return {
-      indicator: "→",
-      text: `${actorName}の直前の手では、形勢はほぼ変わりませんでした`,
-    };
-  }
-
-  const actorRelativeChange =
-    (currentStage - previousStage) * (actor === "black" ? 1 : -1);
-  return {
-    indicator: actorRelativeChange > 0 ? "↗" : "↘",
-    text: `${actorName}の直前の手で、形勢が「${stageSummary(previousStage, config)}」から「${stageSummary(currentStage, config)}」へ傾きました`,
   };
 }
 
@@ -223,7 +181,7 @@ function exactResultSummary(value: number, config: GameConfig): string {
     return "引き分け";
   }
   const winner: DiscColor = value > 0 ? "black" : "white";
-  return `${playerName(winner, config)}の${Math.abs(value)}石差勝ち`;
+  return `${playerName(winner, config)}の勝ち`;
 }
 
 function blackShareForStage(stage: AdvantageStage): number {
@@ -240,8 +198,10 @@ function blackShareForStage(stage: AdvantageStage): number {
 }
 
 function exactBlackShare(value: number): number {
-  const boundedValue = Math.max(-64, Math.min(64, value));
-  return ((64 + boundedValue) / 128) * 100;
+  if (value === 0) {
+    return 50;
+  }
+  return value > 0 ? 100 : 0;
 }
 
 function discDifferenceLabel(value: number): string {

@@ -125,7 +125,6 @@ export function GameScreen({
             config={config}
             evaluation={evaluation}
             stage={evaluationStage}
-            comparison={null}
             loading={evaluationState.phase === "loading"}
             failed={evaluationState.phase === "failed"}
           />

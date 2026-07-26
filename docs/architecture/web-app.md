@@ -276,7 +276,8 @@ The hook retains only the last visible stage for hysteresis. It requests an
 evaluation after the session returns to `ready` for a currently presented human
 or local-player turn, and for terminal positions. It does not evaluate the
 hidden human-move position before CPU search, because the UI no longer compares
-adjacent evaluations or renders a move comment. The raw heuristic value is
+adjacent evaluations or renders a move comment, keeping the bar height stable
+across turns. The raw heuristic value is
 available only in collapsed details and is labeled black-perspective and
 uncalibrated. Exact results map a Black win to the full Black side of the bar, a
 White win to the full White side, and a draw to the midpoint; final disc
