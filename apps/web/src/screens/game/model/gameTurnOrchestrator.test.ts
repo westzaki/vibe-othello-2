@@ -1,10 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import type { GameEngineClient } from "../../../engine/workerClient";
-import type {
-  BoardSnapshot,
-  PositionEvaluation,
-} from "../../../workers/protocol";
+import type { BoardSnapshot } from "../../../workers/protocol";
 import { orchestrateGameTurns } from "./gameTurnOrchestrator";
 
 function snapshot(
@@ -29,6 +26,7 @@ function gameClient(overrides: Partial<GameEngineClient>): GameEngineClient {
     reset: vi.fn(),
     applyMove: vi.fn(),
     applyPass: vi.fn(),
+    undo: vi.fn(),
     cpuMove: vi.fn(),
     analyzeCoach: vi.fn(),
     evaluatePosition: vi.fn(),
@@ -44,6 +42,7 @@ it("orchestrates an automatic pass before yielding a playable turn", async () =>
   const operationStarted = vi.fn();
   const snapshotReady = vi.fn();
   const waitWhileActive = vi.fn().mockResolvedValue(true);
+  const waitForPassConfirmation = vi.fn().mockResolvedValue(true);
 
   await orchestrateGameTurns({
     client: gameClient({ applyPass }),
@@ -51,33 +50,25 @@ it("orchestrates an automatic pass before yielding a playable turn", async () =>
     matchMode: "twoPlayers",
     humanColor: null,
     cpuDifficulty: 5,
-    evaluationEnabled: false,
     isActive: () => true,
     waitWhileActive,
+    waitForPassConfirmation,
     feedbackDurationMs: () => 0,
-    acceptEvaluation: vi.fn(),
     operationStarted,
     snapshotReady,
   });
 
   expect(operationStarted).toHaveBeenCalledWith("pass", blocked);
-  expect(waitWhileActive).toHaveBeenCalledWith(900);
+  expect(waitForPassConfirmation).toHaveBeenCalledOnce();
+  expect(waitWhileActive).not.toHaveBeenCalled();
   expect(applyPass).toHaveBeenCalledOnce();
   expect(snapshotReady).toHaveBeenCalledWith(playable);
 });
 
-it("coordinates background evaluation, CPU reveal, and move feedback", async () => {
+it("coordinates CPU reveal and move feedback without a pre-move evaluation", async () => {
   const beforeCpu = snapshot("black", [19]);
   const afterCpu = snapshot("white", [18]);
-  const evaluation: PositionEvaluation = {
-    positionKey: beforeCpu.positionKey,
-    perspective: "black",
-    sideToMove: "black",
-    occupiedCount: 4,
-    value: 3,
-    kind: "heuristic",
-  };
-  const evaluatePosition = vi.fn().mockResolvedValue(evaluation);
+  const evaluatePosition = vi.fn();
   const cpuMove = vi.fn().mockResolvedValue({
     snapshot: afterCpu,
     cpuMove: {
@@ -88,7 +79,6 @@ it("coordinates background evaluation, CPU reveal, and move feedback", async () 
     },
   });
   const waitWhileActive = vi.fn().mockResolvedValue(true);
-  const acceptEvaluation = vi.fn();
   const operationStarted = vi.fn();
   const snapshotReady = vi.fn();
 
@@ -98,20 +88,15 @@ it("coordinates background evaluation, CPU reveal, and move feedback", async () 
     matchMode: "cpu",
     humanColor: "white",
     cpuDifficulty: 5,
-    evaluationEnabled: true,
     isActive: () => true,
     waitWhileActive,
+    waitForPassConfirmation: vi.fn(),
     feedbackDurationMs: () => 120,
-    acceptEvaluation,
     operationStarted,
     snapshotReady,
   });
 
-  expect(evaluatePosition).toHaveBeenCalledOnce();
-  expect(acceptEvaluation).toHaveBeenCalledWith(
-    evaluation,
-    beforeCpu.positionKey,
-  );
+  expect(evaluatePosition).not.toHaveBeenCalled();
   expect(cpuMove).toHaveBeenCalledWith(5);
   expect(waitWhileActive.mock.calls).toEqual([[900], [120]]);
   expect(operationStarted.mock.calls).toEqual([
@@ -132,11 +117,10 @@ it("stops before mutating the game when its lifecycle expires", async () => {
     matchMode: "twoPlayers",
     humanColor: null,
     cpuDifficulty: 5,
-    evaluationEnabled: false,
     isActive: () => true,
     waitWhileActive: async () => false,
+    waitForPassConfirmation: async () => false,
     feedbackDurationMs: () => 0,
-    acceptEvaluation: vi.fn(),
     operationStarted: vi.fn(),
     snapshotReady,
   });

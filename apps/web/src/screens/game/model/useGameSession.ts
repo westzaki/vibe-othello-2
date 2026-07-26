@@ -14,7 +14,6 @@ import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import {
   nextAdvantageStage,
   type AdvantageStage,
-  type EvaluationComparison,
 } from "./evaluationDisplay";
 import {
   gameSessionReducer,
@@ -42,17 +41,16 @@ export function useGameSession(
   const [evaluationState, setEvaluationState] = useState<EvaluationState>({
     phase: "idle",
   });
-  const [latestEvaluationComparison, setLatestEvaluationComparison] =
-    useState<EvaluationComparison | null>(null);
-  const [lastHumanMoveEvaluationComparison, setLastHumanMoveEvaluationComparison] =
-    useState<EvaluationComparison | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
   const clientRef = useRef<GameEngineClient | null>(null);
-  const latestEvaluationRef = useRef<PositionEvaluation | null>(null);
-  const latestEvaluationStageRef = useRef<AdvantageStage | null>(null);
   const displayedEvaluationRef = useRef<PositionEvaluation | null>(null);
   const displayedStageRef = useRef<AdvantageStage | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
+  const undoableMoveCountRef = useRef(0);
+  const pendingPassConfirmationRef = useRef<
+    ((confirmed: boolean) => void) | null
+  >(null);
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
   const matchMode = config.mode;
@@ -81,6 +79,23 @@ export function useGameSession(
     },
     [isCurrentLifecycle],
   );
+  const cancelPendingPassConfirmation = useCallback(() => {
+    const resolve = pendingPassConfirmationRef.current;
+    pendingPassConfirmationRef.current = null;
+    resolve?.(false);
+  }, []);
+  const waitForPassConfirmation = useCallback(
+    (lifecycleId: number) =>
+      new Promise<boolean>((resolve) => {
+        cancelPendingPassConfirmation();
+        if (!isCurrentLifecycle(lifecycleId)) {
+          resolve(false);
+          return;
+        }
+        pendingPassConfirmationRef.current = resolve;
+      }),
+    [cancelPendingPassConfirmation, isCurrentLifecycle],
+  );
   const feedbackWaitDurationMs = useCallback(
     (previous: BoardSnapshot | null, current: BoardSnapshot) =>
       reducedMotionRef.current
@@ -88,48 +103,22 @@ export function useGameSession(
         : boardMoveFeedbackDurationMs(previous, current),
     [],
   );
-  const acceptEvaluation = useCallback(
-    (
-      evaluation: PositionEvaluation,
-      expectedPositionKey: string,
-      visible: boolean,
-    ) => {
+  const acceptVisibleEvaluation = useCallback(
+    (evaluation: PositionEvaluation, expectedPositionKey: string) => {
       if (evaluation.positionKey !== expectedPositionKey) {
         return false;
       }
 
-      const previous = latestEvaluationRef.current;
-      const previousStage = latestEvaluationStageRef.current;
       const currentStage = nextAdvantageStage(
         evaluation,
         displayedStageRef.current,
       );
-      const comparison =
-        previous !== null &&
-        previousStage !== null &&
-        previous.positionKey !== evaluation.positionKey &&
-        evaluation.occupiedCount === previous.occupiedCount + 1
-          ? { previous, current: evaluation, previousStage, currentStage }
-          : null;
-      setLatestEvaluationComparison(comparison);
-      if (
-        matchMode === "cpu" &&
-        comparison !== null &&
-        comparison.previous.sideToMove === humanColor
-      ) {
-        setLastHumanMoveEvaluationComparison(comparison);
-      }
-      latestEvaluationRef.current = evaluation;
-      latestEvaluationStageRef.current = currentStage;
-
-      if (visible) {
-        displayedEvaluationRef.current = evaluation;
-        displayedStageRef.current = currentStage;
-        setEvaluationState({ phase: "ready", evaluation, stage: currentStage });
-      }
+      displayedEvaluationRef.current = evaluation;
+      displayedStageRef.current = currentStage;
+      setEvaluationState({ phase: "ready", evaluation, stage: currentStage });
       return true;
     },
-    [humanColor, matchMode],
+    [],
   );
 
   const settleAutomaticTurns = useCallback(
@@ -144,14 +133,11 @@ export function useGameSession(
         matchMode,
         humanColor,
         cpuDifficulty,
-        evaluationEnabled,
         isActive: () => isCurrentLifecycle(lifecycleId),
         waitWhileActive: (milliseconds) =>
           waitWhileCurrent(milliseconds, lifecycleId),
+        waitForPassConfirmation: () => waitForPassConfirmation(lifecycleId),
         feedbackDurationMs: feedbackWaitDurationMs,
-        acceptEvaluation: (evaluation, expectedPositionKey) => {
-          acceptEvaluation(evaluation, expectedPositionKey, false);
-        },
         operationStarted: (operation, snapshot) => {
           dispatch({ type: "operationStarted", operation, snapshot });
         },
@@ -161,13 +147,12 @@ export function useGameSession(
       });
     },
     [
-      acceptEvaluation,
       cpuDifficulty,
-      evaluationEnabled,
       feedbackWaitDurationMs,
       humanColor,
       isCurrentLifecycle,
       matchMode,
+      waitForPassConfirmation,
       waitWhileCurrent,
     ],
   );
@@ -178,13 +163,12 @@ export function useGameSession(
     const client = createClient();
     clientRef.current = client;
     operationInFlightRef.current = true;
+    cancelPendingPassConfirmation();
+    undoableMoveCountRef.current = 0;
+    setCanUndo(false);
     dispatch({ type: "initialize" });
     resetCoach();
     setEvaluationState({ phase: "idle" });
-    setLatestEvaluationComparison(null);
-    setLastHumanMoveEvaluationComparison(null);
-    latestEvaluationRef.current = null;
-    latestEvaluationStageRef.current = null;
     displayedEvaluationRef.current = null;
     displayedStageRef.current = null;
 
@@ -204,13 +188,20 @@ export function useGameSession(
 
     return () => {
       if (isCurrentLifecycle(lifecycleId)) {
+        cancelPendingPassConfirmation();
         lifecycleIdRef.current += 1;
         clientRef.current = null;
         operationInFlightRef.current = false;
       }
       client.dispose();
     };
-  }, [createClient, isCurrentLifecycle, resetCoach, settleAutomaticTurns]);
+  }, [
+    cancelPendingPassConfirmation,
+    createClient,
+    isCurrentLifecycle,
+    resetCoach,
+    settleAutomaticTurns,
+  ]);
 
   const snapshot = state.snapshot;
   const positionKey = snapshot?.positionKey ?? null;
@@ -224,10 +215,6 @@ export function useGameSession(
     const client = clientRef.current;
     if (!evaluationEnabled || client === null || positionKey === null) {
       setEvaluationState({ phase: "idle" });
-      setLatestEvaluationComparison(null);
-      setLastHumanMoveEvaluationComparison(null);
-      latestEvaluationRef.current = null;
-      latestEvaluationStageRef.current = null;
       displayedEvaluationRef.current = null;
       displayedStageRef.current = null;
       return;
@@ -248,7 +235,7 @@ export function useGameSession(
         if (!active || !isCurrentLifecycle(lifecycleId)) {
           return;
         }
-        acceptEvaluation(evaluation, positionKey, true);
+        acceptVisibleEvaluation(evaluation, positionKey);
       })
       .catch(() => {
         if (
@@ -266,7 +253,7 @@ export function useGameSession(
   }, [
     evaluationEnabled,
     evaluationVisibleForPosition,
-    acceptEvaluation,
+    acceptVisibleEvaluation,
     isCurrentLifecycle,
     positionKey,
   ]);
@@ -334,23 +321,64 @@ export function useGameSession(
       ) {
         return;
       }
-      await runOperation("move", (client) => client.applyMove(squareIndex));
+      await runOperation("move", async (client) => {
+        const nextSnapshot = await client.applyMove(squareIndex);
+        undoableMoveCountRef.current += 1;
+        setCanUndo(true);
+        return nextSnapshot;
+      });
     },
     [humanColor, matchMode, runOperation, state],
   );
 
   const restart = useCallback(async () => {
     resetCoach();
-    setLatestEvaluationComparison(null);
-    setLastHumanMoveEvaluationComparison(null);
-    await runOperation("reset", (client) => client.reset());
+    await runOperation("reset", async (client) => {
+      const nextSnapshot = await client.reset();
+      undoableMoveCountRef.current = 0;
+      setCanUndo(false);
+      return nextSnapshot;
+    });
   }, [resetCoach, runOperation]);
+
+  const undo = useCallback(async () => {
+    if (
+      state.phase !== "ready" ||
+      !canUndo ||
+      operationInFlightRef.current
+    ) {
+      return;
+    }
+
+    resetCoach();
+    setEvaluationState({ phase: "idle" });
+    displayedEvaluationRef.current = null;
+    displayedStageRef.current = null;
+    await runOperation("undo", async (client) => {
+      const nextSnapshot = await client.undo(
+        matchMode === "cpu" ? humanColor ?? undefined : undefined,
+      );
+      undoableMoveCountRef.current = Math.max(
+        0,
+        undoableMoveCountRef.current - 1,
+      );
+      setCanUndo(undoableMoveCountRef.current > 0);
+      return nextSnapshot;
+    });
+  }, [canUndo, humanColor, matchMode, resetCoach, runOperation, state.phase]);
+
+  const confirmPass = useCallback(() => {
+    const resolve = pendingPassConfirmationRef.current;
+    if (resolve === null) {
+      return;
+    }
+    pendingPassConfirmationRef.current = null;
+    resolve(true);
+  }, []);
 
   const playWithCoachReset = useCallback(
     async (squareIndex: number) => {
       resetCoach();
-      setLatestEvaluationComparison(null);
-      setLastHumanMoveEvaluationComparison(null);
       await play(squareIndex);
     },
     [play, resetCoach],
@@ -360,10 +388,11 @@ export function useGameSession(
     state,
     coachState,
     evaluationState,
-    latestEvaluationComparison,
-    lastHumanMoveEvaluationComparison,
     play: playWithCoachReset,
     restart,
+    undo,
+    canUndo,
+    confirmPass,
     askCoach,
   };
 }

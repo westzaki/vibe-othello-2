@@ -48,6 +48,7 @@ function gameClient(analyzeCoach: GameEngineClient["analyzeCoach"]): GameEngineC
     reset: vi.fn(),
     applyMove: vi.fn(),
     applyPass: vi.fn(),
+    undo: vi.fn(),
     cpuMove: vi.fn(),
     analyzeCoach,
     evaluatePosition: vi.fn(),

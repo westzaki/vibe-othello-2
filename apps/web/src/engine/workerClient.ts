@@ -8,7 +8,7 @@ import type {
   EngineSuccessResponse,
   PositionEvaluation,
 } from "../workers/protocol";
-import type { CpuLevel } from "../domain/game";
+import type { CpuLevel, DiscColor } from "../domain/game";
 
 type PendingRequest = {
   resolve: (response: EngineSuccessResponse) => void;
@@ -49,6 +49,13 @@ export class EngineWorkerClient {
 
   applyPass(): Promise<BoardSnapshot> {
     return this.requestSnapshot({ command: "applyPass" });
+  }
+
+  undo(targetSideToMove?: DiscColor): Promise<BoardSnapshot> {
+    return this.requestSnapshot({
+      command: "undo",
+      ...(targetSideToMove === undefined ? {} : { targetSideToMove }),
+    });
   }
 
   async cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult> {
@@ -134,6 +141,7 @@ export interface GameEngineClient {
   reset(): Promise<BoardSnapshot>;
   applyMove(squareIndex: number): Promise<BoardSnapshot>;
   applyPass(): Promise<BoardSnapshot>;
+  undo(targetSideToMove?: DiscColor): Promise<BoardSnapshot>;
   cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult>;
   analyzeCoach(): Promise<CoachAnalysisResult>;
   evaluatePosition(): Promise<PositionEvaluation>;

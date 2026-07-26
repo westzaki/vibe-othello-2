@@ -28,10 +28,12 @@ The current app supports:
 * initial position and reset
 * legal-move display, checked move application, and checked pass
 * separate hash-routed opening and game screens
-* a hash-routed settings screen with persistent sound-effects and position-bar toggles
+* a hash-routed settings screen with persistent sound-effects, position-bar,
+  and undo toggles
 * opening setup draft retention across settings navigation
 * local two-player and human-versus-CPU modes
-* human Black/White selection with automatic CPU turns and automatic passes
+* human Black/White selection with automatic CPU turns and acknowledged passes
+* optional undo of the latest local move or latest human move in a CPU game
 * ten CPU levels backed by the shared opponent profile set
 * optional on-demand coach analysis during the human turn in CPU games
 * live absolute-color disc counts and terminal winner display
@@ -101,14 +103,21 @@ own the live engine session, queue requests, or interpret board commands.
 
 The `EngineRuntime` class in `engineWorkerRuntime.ts` owns the serialized
 mutation queue, concurrent position-evaluation dispatch, live `WasmCore`,
-current position, loaded default evaluator, per-game random seed, difficulty
-profile lookup, and command dispatch. It dynamically imports the generated
+current position, undo history, loaded default evaluator, per-game random seed,
+difficulty profile lookup, and command dispatch. It dynamically imports the generated
 Emscripten module using Vite's `BASE_URL`, fetches evaluation assets from the
 same base, converts C/WASM results into serializable domain snapshots, and
 validates a searched move against the pre-move legal mask before applying it.
 The runtime has no `postMessage` or Worker-global dependency, so reset, queue
-recovery, seed/ply reset, and artifact-load failure behavior are directly
+recovery, undo, seed/ply reset, and artifact-load failure behavior are directly
 testable with injected loaders and a seed source.
+
+Undo history stores pre-action engine positions and game-ply values. A local
+undo restores the position before the latest placed disc and removes later
+passes. A CPU-game undo searches backward for the latest placed disc by the
+configured human color, thereby removing that move plus later CPU actions and
+passes. Restoring history resets the retained search session so future search
+state cannot leak backward across the restored position.
 
 The Worker runtime is the only app layer that calls `WasmCore`.
 
@@ -127,6 +136,8 @@ must not be added to the recursive search or board core.
 * `reset`
 * `applyMove`
 * `applyPass`
+* `undo`, optionally carrying the human color to restore a CPU game to the
+  previous human turn
 * `cpuMove`, carrying the selected difficulty
 * `analyzeCoach`
 * `evaluatePosition`
@@ -146,10 +157,12 @@ flow provider owns only the configuration that crosses the route boundary. The
 game screen's `useGameSession` hook owns Worker lifecycle plus game and
 evaluation UI state, and composes the dedicated progression and coach hooks.
 The React-independent `gameTurnOrchestrator.ts` owns the
-automatic pass/CPU turn scheduler, CPU reveal delay, move-feedback wait, and
+automatic pass/CPU turn scheduler, explicit pass-confirmation wait, CPU reveal
+delay, move-feedback wait, and
 lifecycle cancellation checks through explicit callbacks. `useCoachRequest.ts`
 owns coach request eligibility, exclusive-operation locking, lifecycle checks,
-and position-key freshness validation. Screen components render serializable
+and freshness validation against both returned snapshot and analysis position
+keys. Screen components render serializable
 `BoardSnapshot` and summary objects only. They do not import the Emscripten
 module, inspect pointers, interpret C structs, or calculate engine rule state.
 
@@ -158,9 +171,9 @@ coach option and controls are absent from local two-player games. Disabling the
 option prevents both the controls and coach requests rather than hiding only
 the rendered result.
 
-The sound and position-bar settings are app-level UI state persisted under
-browser-local storage keys. Both default to enabled and fail open in memory when
-storage is unavailable.
+The sound, position-bar, and undo settings are app-level UI state persisted
+under browser-local storage keys. All three default to enabled and fail open in
+memory when storage is unavailable.
 The game-flow provider separately owns an in-memory opening setup draft and the
 configuration of an active game. Navigating between the opening and settings
 routes therefore preserves mode, human color, and CPU level without treating
@@ -181,8 +194,8 @@ orchestration consume that single value. The board captures the current
 preference when it creates a move-feedback object, so preference changes affect
 the next move without replacing the active feedback DOM. Reduced motion
 collapses color-change and sound staggering to zero and skips the corresponding
-feedback wait, while leaving the deliberate CPU reveal delay and pass notice
-timing unchanged.
+feedback wait, while leaving the deliberate CPU reveal delay unchanged. Pass
+advancement remains gated by the dialog's OK action in either motion mode.
 Turn orchestration reads the latest preference without making it part of the
 Worker lifecycle, so changing the media query during a game cannot recreate the
 client or reset the current position.
@@ -221,8 +234,9 @@ most two. The common analysis derives factual one-ply properties by calling
 WASM board operations on position copies: flipped count, opponent mobility,
 corner capture or concession, and forced pass. React owns the Japanese
 explanation strings and does not display a heuristic score as a calibrated
-probability. The hook compares the returned position key, not only the side to
-move, before accepting a result.
+probability. The hook compares both the returned snapshot and analysis position
+keys with the requested key, not only the side to move, before accepting a
+result.
 
 Position evaluation is intentionally separate from `BoardSnapshot`:
 
@@ -258,21 +272,17 @@ hysteresis prevent raw score noise inside or near a stage boundary from moving
 the meter. CPU games render the same fixed-color value from the human
 perspective as `あなた` or `CPU`.
 
-The hook retains the previous successfully evaluated position, the last visible
-stage, and, in CPU games, the latest consecutive pair produced by a human move.
-Before starting CPU search it evaluates the human-move position and records the
-comparison without changing the displayed evaluation or stage. After the CPU
-reply's color-change feedback finishes and the session returns to `ready`, the
-next human-turn position is evaluated against the last visible stage and updates
-the bar once. The human pair remains the displayed feedback through the CPU
-reply and into the next human turn. Terminal positions update immediately after
-the session returns to `ready`. When occupied count increases by exactly one,
-the adapter uses the previous side to move as the mover and renders an arrow-
-marked stage-change explanation. Pass-only or skipped evaluations are not
-attributed to one move. The raw heuristic value is available only in collapsed
-details and is labeled black-perspective and uncalibrated. Exact disc
-differences still use the physical `-64...+64` bar range and exact-result
-wording. Neither route claims calibrated win probability.
+The hook retains only the last visible stage for hysteresis. It requests an
+evaluation after the session returns to `ready` for a currently presented human
+or local-player turn, and for terminal positions. It does not evaluate the
+hidden human-move position before CPU search, because the UI no longer compares
+adjacent evaluations or renders a move comment, keeping the bar height stable
+across turns. The raw heuristic value is
+available only in collapsed details and is labeled black-perspective and
+uncalibrated. Exact results map a Black win to the full Black side of the bar, a
+White win to the full White side, and a draw to the midpoint; final disc
+difference remains in collapsed details. Neither route claims calibrated win
+probability.
 
 ## Evaluation Artifact Flow
 
@@ -420,11 +430,10 @@ headers. Review labels, blunder thresholds, and human explanations belong in
 an app-level adapter over board history and search results, not in board core,
 recursive search, or evaluator hot paths.
 
-The common `PositionAnalysis` contract is intended as that adapter boundary,
-but the current Worker records only the live position. The position bar retains
-the immediately preceding successful evaluation plus one latest human-move
-comparison for feedback; neither is authoritative game history. A future review
-screen must add authoritative per-ply history and request the played move even
+The common `PositionAnalysis` contract is intended as that adapter boundary.
+The current Worker records reversible live-game history only for undo; the
+position bar retains no per-move evaluation history. A future review screen must
+add authoritative per-ply review history and request the played move even
 when it is outside the coach's top two. A future advantage timeline must retain
 the typed evaluation kind and fixed-color perspective for every ply. The
 opening-confidence rule is also only a conservative temporary display policy; a

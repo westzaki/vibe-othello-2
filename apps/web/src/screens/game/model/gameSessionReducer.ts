@@ -1,6 +1,6 @@
 import type { BoardSnapshot } from "../../../workers/protocol";
 
-export type GameOperation = "move" | "cpu" | "pass" | "reset";
+export type GameOperation = "move" | "cpu" | "pass" | "reset" | "undo";
 
 export type GameSessionState =
   | {

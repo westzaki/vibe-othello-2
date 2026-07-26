@@ -11,23 +11,28 @@ The app has separate opening and game screens connected with hash-based routing
 that works on GitHub Pages. The opening screen supports local two-player games
 and CPU games. CPU games let the human select Black or White and choose one of
 ten gradual levels. A settings screen opened from the opening screen controls
-move sound effects and the in-game position-evaluation bar, and persists both
-choices in browser local storage. The UI keeps setup, turn, score, and action
+move sound effects, the in-game position-evaluation bar, and whether undo is
+available, and persists all three choices in browser local storage. The UI keeps
+setup, turn, score, and action
 state in visual controls and removes duplicated instructional copy from the
 main play flow. Setup selections remain intact while visiting that settings
 route. The game screen
-applies checked legal moves, automatically passes when a side has no move,
+applies checked legal moves, asks the user to acknowledge a required pass before
+advancing the turn,
 automatically plays every CPU turn, animates a placed disc landing and captured
 discs popping into their new color with synchronized synthesized sound effects,
 waits for each color-change sequence before enabling the next turn or showing
 the result, holds a completed CPU choice briefly before revealing its move,
 overlays transient preparation and CPU-thinking feedback without moving the
-board, keeps a clear in-board pass animation visible before advancing, and opens
-a game-style result overlay with the winner and final disc count when the engine
-reports a terminal position. When the operating system requests reduced motion,
+board, keeps a clear in-board pass dialog visible until its OK button is pressed, and
+opens a game-style result overlay with the winner and final disc count when the
+engine reports a terminal position. When the operating system requests reduced motion,
 subsequent moves remove the color-change stagger and its gameplay wait together.
 Changing that preference does not restart the active game or replay the current
 move's animation or sounds.
+When undo is enabled, local games restore the position before the latest placed
+disc. CPU games restore the position before the human's latest move, discarding
+the following CPU move and intervening passes so play resumes on the human turn.
 CPU setup also has a coach-mode switch. When enabled, the human can explicitly
 ask the stronger analysis profile for the best move, a genuinely close second
 candidate when one is comparable, and short factual reasons. Coach controls are
@@ -40,16 +45,15 @@ evaluation failure leaves only the bar unavailable. Non-terminal phase-aware
 output is adapted into `ほぼ互角`, `少し有利`, `有利`, and `かなり有利`
 stages. Different rising and falling thresholds keep small boundary noise from
 moving the bar back and forth. CPU games name the sides as `あなた` and `CPU`,
-and consecutive evaluated positions get a short arrow-marked explanation of how
-the preceding move changed the stage. The human-move position is evaluated for
-feedback before CPU search, but the visible bar stays unchanged until the CPU
-reply finishes and the human can think again. Feedback for the human's last move
-also remains visible into that next turn. The first four moves stay centered,
-and display sensitivity then increases gradually through 20 occupied squares so
-uncalibrated opening-phase changes do not dominate the UI. The raw engine value
-is available only in the collapsed details and is explicitly labeled
-uncalibrated. Terminal values remain actual final disc differences and bypass
-hysteresis. Disabling the setting omits position-evaluation requests entirely.
+and the bar updates only for positions currently presented for a player to act
+or for a terminal result. It omits per-move commentary, keeping its height
+stable across turns. The first four moves stay centered, and display
+sensitivity then increases gradually through 20 occupied squares so uncalibrated
+opening-phase changes do not dominate the UI. The raw engine value is available
+only in the collapsed details and is explicitly labeled uncalibrated. Terminal
+results map Black wins to 100%, White wins to 0%, and draws to 50%; the final
+disc difference remains available in details. Disabling the setting omits
+position-evaluation requests entirely.
 
 React owns screen routing, game configuration, asynchronous turn orchestration,
 and presentation. The current game state stays local to the game screen and is

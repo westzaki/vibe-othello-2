@@ -32,6 +32,11 @@ type GeneratedModuleImport =
     };
 
 type PositionEvaluationResult = { evaluation: PositionEvaluation };
+type GameHistoryEntry = {
+  kind: "move" | "pass";
+  position: WasmPosition;
+  gamePly: number;
+};
 export type EngineDispatchResult =
   | BoardSnapshot
   | CpuMoveResult
@@ -61,6 +66,7 @@ export class EngineRuntime {
   private gameSeed: bigint;
   private gamePly = 0;
   private requestQueue: Promise<void> = Promise.resolve();
+  private gameHistory: GameHistoryEntry[] = [];
 
   constructor({
     loadCore = loadCoreFromAssets,
@@ -98,6 +104,8 @@ export class EngineRuntime {
         return this.applyMove(request.squareIndex);
       case "applyPass":
         return this.applyPass();
+      case "undo":
+        return this.undo(request.targetSideToMove);
       case "cpuMove":
         return this.cpuMove(request.difficulty);
       case "analyzeCoach":
@@ -113,6 +121,7 @@ export class EngineRuntime {
       this.currentPosition = engine.initialPosition();
       this.gameSeed = this.newGameSeed();
       this.gamePly = 0;
+      this.gameHistory = [];
     }
     return snapshotFromPosition(engine, this.currentPosition);
   }
@@ -123,6 +132,7 @@ export class EngineRuntime {
     this.currentPosition = engine.initialPosition();
     this.gameSeed = this.newGameSeed();
     this.gamePly = 0;
+    this.gameHistory = [];
     return snapshotFromPosition(engine, this.currentPosition);
   }
 
@@ -131,6 +141,7 @@ export class EngineRuntime {
     const position = this.ensureCurrentPosition(engine);
 
     const result = engine.applyMove(position, squareIndex);
+    this.rememberPosition("move", position);
     this.currentPosition = result.position;
     this.gamePly += 1;
     return snapshotFromPosition(engine, this.currentPosition);
@@ -141,6 +152,7 @@ export class EngineRuntime {
     const position = this.ensureCurrentPosition(engine);
 
     const result = engine.applyPass(position);
+    this.rememberPosition("pass", position);
     this.currentPosition = result.position;
     this.gamePly += 1;
     return snapshotFromPosition(engine, this.currentPosition);
@@ -157,6 +169,7 @@ export class EngineRuntime {
     const sideToMoveBefore = positionBefore.sideToMove;
     if (!queryBefore.hasLegalMove) {
       const passResult = engine.applyPass(positionBefore);
+      this.rememberPosition("pass", positionBefore);
       this.currentPosition = passResult.position;
       this.gamePly += 1;
       return {
@@ -185,6 +198,7 @@ export class EngineRuntime {
     const search = searchSummaryFromResult(searchResult);
     if (searchResult.isPass) {
       const passResult = engine.applyPass(positionBefore);
+      this.rememberPosition("pass", positionBefore);
       this.currentPosition = passResult.position;
       this.gamePly += 1;
       return {
@@ -214,6 +228,7 @@ export class EngineRuntime {
     }
 
     const moveResult = engine.applyMove(positionBefore, squareIndex);
+    this.rememberPosition("move", positionBefore);
     this.currentPosition = moveResult.position;
     this.gamePly += 1;
     return {
@@ -225,6 +240,45 @@ export class EngineRuntime {
         search,
       },
     };
+  }
+
+  private async undo(
+    targetSideToMove?: "black" | "white",
+  ): Promise<BoardSnapshot> {
+    const engine = await this.getCore();
+    let historyIndex = -1;
+    for (let index = this.gameHistory.length - 1; index >= 0; index -= 1) {
+      const entry = this.gameHistory[index];
+      if (
+        entry.kind === "move" &&
+        (targetSideToMove === undefined ||
+          entry.position.sideToMove === targetSideToMove)
+      ) {
+        historyIndex = index;
+        break;
+      }
+    }
+    if (historyIndex < 0) {
+      throw new Error("There is no move to undo.");
+    }
+
+    const entry = this.gameHistory[historyIndex];
+    this.currentPosition = { ...entry.position };
+    this.gamePly = entry.gamePly;
+    this.gameHistory.splice(historyIndex);
+    this.defaultEvaluationArtifact?.resetSearchSession();
+    return snapshotFromPosition(engine, this.currentPosition);
+  }
+
+  private rememberPosition(
+    kind: GameHistoryEntry["kind"],
+    position: WasmPosition,
+  ): void {
+    this.gameHistory.push({
+      kind,
+      position: { ...position },
+      gamePly: this.gamePly,
+    });
   }
 
   private async analyzeCoach(): Promise<CoachAnalysisResult> {
