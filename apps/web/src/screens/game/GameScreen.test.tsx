@@ -126,6 +126,37 @@ describe("GameScreen coach integration", () => {
     expect(screen.getByRole("button", { name: "はじめから" })).toBeDisabled();
   });
 
+  it("keeps CPU thinking feedback inside the board stage", () => {
+    useGameSessionMock.mockReturnValue({
+      state: {
+        phase: "working",
+        operation: "cpu",
+        snapshot,
+        error: null,
+      },
+      coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
+      latestEvaluationComparison: null,
+      lastHumanMoveEvaluationComparison: null,
+      play: vi.fn(),
+      restart: vi.fn(),
+      askCoach: vi.fn(),
+    });
+
+    render(
+      <GameScreen
+        config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
+        soundEnabled
+        evaluationBarVisible={false}
+        onExit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("board").parentElement).toContainElement(
+      screen.getByText("CPUが考えています…"),
+    );
+  });
+
   it("does not show coach controls when coach mode is off", () => {
     useGameSessionMock.mockReturnValue({
       state: { phase: "ready", snapshot, error: null },

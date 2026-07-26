@@ -115,8 +115,6 @@ export function GameScreen({
             failed={evaluationState.phase === "failed"}
           />
         ) : null}
-        <GameStatusBanner state={state} />
-
         <div className={styles.boardStage}>
           <OthelloBoard
             snapshot={snapshot}
@@ -126,6 +124,7 @@ export function GameScreen({
             coachCandidates={coachCandidates}
             onPlay={(squareIndex) => void play(squareIndex)}
           />
+          <GameStatusBanner state={state} />
           <GameEventOverlay state={state} config={config} />
         </div>
 
