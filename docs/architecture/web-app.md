@@ -104,13 +104,14 @@ own the live engine session, queue requests, or interpret board commands.
 The `EngineRuntime` class in `engineWorkerRuntime.ts` owns the serialized
 mutation queue, concurrent position-evaluation dispatch, live `WasmCore`,
 current position, undo history, loaded default evaluator, per-game random seed,
-difficulty profile lookup, and command dispatch. It dynamically imports the generated
-Emscripten module using Vite's `BASE_URL`, fetches evaluation assets from the
-same base, converts C/WASM results into serializable domain snapshots, and
-validates a searched move against the pre-move legal mask before applying it.
-The runtime has no `postMessage` or Worker-global dependency, so reset, queue
-recovery, undo, seed/ply reset, and artifact-load failure behavior are directly
-testable with injected loaders and a seed source.
+difficulty profile lookup, and command dispatch. The internal
+`runtimeAssets.ts` module dynamically imports the generated Emscripten module
+using Vite's `BASE_URL` and fetches the default evaluation pointer, manifest,
+and weights from the same base. The runtime converts C/WASM results into
+serializable domain snapshots and validates a searched move against the
+pre-move legal mask before applying it. It has no `postMessage` or Worker-global
+dependency, so reset, queue recovery, undo, seed/ply reset, and artifact-load
+failure behavior are directly testable with injected loaders and a seed source.
 
 Undo history stores pre-action engine positions and game-ply values. A local
 undo restores the position before the latest placed disc and removes later
