@@ -6,15 +6,8 @@ import {
   type GameEngineClient,
   type GameEngineClientFactory,
 } from "../../../engine/workerClient";
-import type {
-  BoardSnapshot,
-  PositionEvaluation,
-} from "../../../workers/protocol";
+import type { BoardSnapshot } from "../../../workers/protocol";
 import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
-import {
-  nextAdvantageStage,
-  type AdvantageStage,
-} from "./evaluationDisplay";
 import {
   gameSessionReducer,
   initialGameSessionState,
@@ -22,6 +15,7 @@ import {
 } from "./gameSessionReducer";
 import { orchestrateGameTurns } from "./gameTurnOrchestrator";
 import { useCoachRequest } from "./useCoachRequest";
+import { usePositionEvaluation } from "./usePositionEvaluation";
 
 interface GameSessionOptions {
   createClient?: GameEngineClientFactory;
@@ -38,13 +32,8 @@ export function useGameSession(
   }: GameSessionOptions = {},
 ) {
   const [state, dispatch] = useReducer(gameSessionReducer, initialGameSessionState);
-  const [evaluationState, setEvaluationState] = useState<EvaluationState>({
-    phase: "idle",
-  });
   const [canUndo, setCanUndo] = useState(false);
   const clientRef = useRef<GameEngineClient | null>(null);
-  const displayedEvaluationRef = useRef<PositionEvaluation | null>(null);
-  const displayedStageRef = useRef<AdvantageStage | null>(null);
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
   const undoableMoveCountRef = useRef(0);
@@ -103,24 +92,6 @@ export function useGameSession(
         : boardMoveFeedbackDurationMs(previous, current),
     [],
   );
-  const acceptVisibleEvaluation = useCallback(
-    (evaluation: PositionEvaluation, expectedPositionKey: string) => {
-      if (evaluation.positionKey !== expectedPositionKey) {
-        return false;
-      }
-
-      const currentStage = nextAdvantageStage(
-        evaluation,
-        displayedStageRef.current,
-      );
-      displayedEvaluationRef.current = evaluation;
-      displayedStageRef.current = currentStage;
-      setEvaluationState({ phase: "ready", evaluation, stage: currentStage });
-      return true;
-    },
-    [],
-  );
-
   const settleAutomaticTurns = useCallback(
     async (
       client: GameEngineClient,
@@ -168,9 +139,6 @@ export function useGameSession(
     setCanUndo(false);
     dispatch({ type: "initialize" });
     resetCoach();
-    setEvaluationState({ phase: "idle" });
-    displayedEvaluationRef.current = null;
-    displayedStageRef.current = null;
 
     void client
       .init()
@@ -203,60 +171,15 @@ export function useGameSession(
     settleAutomaticTurns,
   ]);
 
-  const snapshot = state.snapshot;
-  const positionKey = snapshot?.positionKey ?? null;
-  const evaluationVisibleForPosition =
-    state.phase === "ready" &&
-    snapshot !== null &&
-    (matchMode === "twoPlayers" ||
-      snapshot.isTerminal ||
-      (snapshot.hasLegalMove && snapshot.sideToMove === humanColor));
-  useEffect(() => {
-    const client = clientRef.current;
-    if (!evaluationEnabled || client === null || positionKey === null) {
-      setEvaluationState({ phase: "idle" });
-      displayedEvaluationRef.current = null;
-      displayedStageRef.current = null;
-      return;
-    }
-    if (!evaluationVisibleForPosition) {
-      return;
-    }
-
-    const lifecycleId = lifecycleIdRef.current;
-    let active = true;
-    if (displayedEvaluationRef.current === null) {
-      setEvaluationState({ phase: "loading", positionKey });
-    }
-
-    void client
-      .evaluatePosition()
-      .then((evaluation) => {
-        if (!active || !isCurrentLifecycle(lifecycleId)) {
-          return;
-        }
-        acceptVisibleEvaluation(evaluation, positionKey);
-      })
-      .catch(() => {
-        if (
-          active &&
-          isCurrentLifecycle(lifecycleId) &&
-          displayedEvaluationRef.current === null
-        ) {
-          setEvaluationState({ phase: "failed", positionKey });
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [
-    evaluationEnabled,
-    evaluationVisibleForPosition,
-    acceptVisibleEvaluation,
+  const { evaluationState, resetEvaluation } = usePositionEvaluation({
+    enabled: evaluationEnabled,
+    matchMode,
+    humanColor,
+    state,
+    clientRef,
+    lifecycleIdRef,
     isCurrentLifecycle,
-    positionKey,
-  ]);
+  });
 
   const runOperation = useCallback(
     async (
@@ -351,9 +274,7 @@ export function useGameSession(
     }
 
     resetCoach();
-    setEvaluationState({ phase: "idle" });
-    displayedEvaluationRef.current = null;
-    displayedStageRef.current = null;
+    resetEvaluation();
     await runOperation("undo", async (client) => {
       const nextSnapshot = await client.undo(
         matchMode === "cpu" ? humanColor ?? undefined : undefined,
@@ -365,7 +286,15 @@ export function useGameSession(
       setCanUndo(undoableMoveCountRef.current > 0);
       return nextSnapshot;
     });
-  }, [canUndo, humanColor, matchMode, resetCoach, runOperation, state.phase]);
+  }, [
+    canUndo,
+    humanColor,
+    matchMode,
+    resetCoach,
+    resetEvaluation,
+    runOperation,
+    state.phase,
+  ]);
 
   const confirmPass = useCallback(() => {
     const resolve = pendingPassConfirmationRef.current;
@@ -398,16 +327,7 @@ export function useGameSession(
 }
 
 export type { CoachState } from "./useCoachRequest";
-
-export type EvaluationState =
-  | { phase: "idle" }
-  | { phase: "loading"; positionKey: string }
-  | {
-      phase: "ready";
-      evaluation: PositionEvaluation;
-      stage: AdvantageStage;
-    }
-  | { phase: "failed"; positionKey: string };
+export type { EvaluationState } from "./usePositionEvaluation";
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim() !== "") {
