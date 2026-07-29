@@ -1,6 +1,7 @@
 import { useReducedMotion } from "../../app/providers/ReducedMotionProvider";
 import { isHumanColor, type GameConfig } from "../../domain/game";
 import { CoachPanel } from "./components/CoachPanel";
+import { GameActions } from "./components/GameActions";
 import { GameEventOverlay } from "./components/GameEventOverlay";
 import { GameStatusBanner } from "./components/GameStatusBanner";
 import { EvaluationBar } from "./components/EvaluationBar";
@@ -64,15 +65,6 @@ export function GameScreen({
         aria-hidden={resultVisible ? true : undefined}
       >
         <header className={styles.header}>
-          <button
-            className={styles.iconButton}
-            type="button"
-            aria-label="対戦設定に戻る"
-            title="対戦設定に戻る"
-            onClick={onExit}
-          >
-            <span aria-hidden="true">←</span>
-          </button>
           <div className={styles.brand}>
             <span className={`${styles.brandDisc} ${styles.brandDiscBlack}`} />
             <strong>Vibe Othello</strong>
@@ -82,22 +74,6 @@ export function GameScreen({
             <span className={styles.modeBadge}>
               {config.mode === "cpu" ? `CPU・Lv${config.difficulty}` : "ふたり"}
             </span>
-            {undoEnabled ? (
-              <button
-                className={styles.iconButton}
-                type="button"
-                aria-label="待った"
-                title="待った"
-                disabled={
-                  !canUndo ||
-                  state.phase !== "ready" ||
-                  coachState.phase === "analyzing"
-                }
-                onClick={() => void undo()}
-              >
-                <span aria-hidden="true">↶</span>
-              </button>
-            ) : null}
             <button
               className={styles.iconButton}
               type="button"
@@ -129,6 +105,18 @@ export function GameScreen({
             failed={evaluationState.phase === "failed"}
           />
         ) : null}
+        <GameActions
+          undoEnabled={undoEnabled}
+          hasUndoHistory={canUndo}
+          undoAvailable={
+            canUndo &&
+            state.phase === "ready" &&
+            coachState.phase !== "analyzing"
+          }
+          onUndo={() => void undo()}
+          onResign={onExit}
+        />
+
         <div className={styles.boardStage}>
           <OthelloBoard
             snapshot={snapshot}

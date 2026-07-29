@@ -102,7 +102,7 @@ export function GameEventOverlay({
             type="button"
             onClick={resultActions.onUndo}
           >
-            ↶ 待った
+            ↶ まった
           </button>
         ) : null}
         <button
