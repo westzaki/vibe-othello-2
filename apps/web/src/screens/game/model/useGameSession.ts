@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 
 import type { GameConfig } from "../../../domain/game";
 import {
@@ -127,6 +134,10 @@ export function useGameSession(
       waitWhileCurrent,
     ],
   );
+  const evaluationLifecycleKey = useMemo(
+    () => ({}),
+    [createClient, settleAutomaticTurns],
+  );
 
   useEffect(() => {
     const lifecycleId = lifecycleIdRef.current + 1;
@@ -179,6 +190,7 @@ export function useGameSession(
     clientRef,
     lifecycleIdRef,
     isCurrentLifecycle,
+    lifecycleResetKey: evaluationLifecycleKey,
   });
 
   const runOperation = useCallback(

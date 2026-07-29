@@ -19,6 +19,7 @@ interface PositionEvaluationOptions {
   clientRef: CurrentRef<GameEngineClient | null>;
   lifecycleIdRef: CurrentRef<number>;
   isCurrentLifecycle: (lifecycleId: number) => boolean;
+  lifecycleResetKey: object;
 }
 
 export function usePositionEvaluation({
@@ -29,6 +30,7 @@ export function usePositionEvaluation({
   clientRef,
   lifecycleIdRef,
   isCurrentLifecycle,
+  lifecycleResetKey,
 }: PositionEvaluationOptions) {
   const [evaluationState, setEvaluationState] = useState<EvaluationState>({
     phase: "idle",
@@ -41,6 +43,10 @@ export function usePositionEvaluation({
     displayedEvaluationRef.current = null;
     displayedStageRef.current = null;
   }, []);
+  useEffect(() => {
+    resetEvaluation();
+  }, [lifecycleResetKey, resetEvaluation]);
+
   const acceptVisibleEvaluation = useCallback(
     (evaluation: PositionEvaluation, expectedPositionKey: string) => {
       if (evaluation.positionKey !== expectedPositionKey) {

@@ -6,7 +6,10 @@ import {
   ReducedMotionProvider,
   useReducedMotion,
 } from "../../../app/providers/ReducedMotionProvider";
-import type { GameEngineClient } from "../../../engine/workerClient";
+import type {
+  GameEngineClient,
+  GameEngineClientFactory,
+} from "../../../engine/workerClient";
 import { stubReducedMotion } from "../../../test/matchMedia";
 import type {
   BoardSnapshot,
@@ -545,6 +548,79 @@ describe("useGameSession", () => {
       stage: 0,
     });
     expect(evaluatePosition).toHaveBeenCalledOnce();
+  });
+
+  it("resets evaluation and hysteresis when recreating the session lifecycle", async () => {
+    const firstInitial = snapshot("black", [19], 24);
+    const secondInitial = snapshot("black", [20], 24);
+    const firstEvaluation = evaluation(firstInitial, 19);
+    const secondEvaluation = evaluation(secondInitial, 10);
+    const firstClient: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(firstInitial),
+      reset: vi.fn().mockResolvedValue(firstInitial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      undo: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn().mockResolvedValue(firstEvaluation),
+      dispose: vi.fn(),
+    };
+    let resolveSecondEvaluation!: (value: PositionEvaluation) => void;
+    const secondClient: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(secondInitial),
+      reset: vi.fn().mockResolvedValue(secondInitial),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      undo: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(
+        () =>
+          new Promise<PositionEvaluation>((resolve) => {
+            resolveSecondEvaluation = resolve;
+          }),
+      ),
+      dispose: vi.fn(),
+    };
+    const firstFactory: GameEngineClientFactory = () => firstClient;
+    const secondFactory: GameEngineClientFactory = () => secondClient;
+    const { result, rerender } = renderHook(
+      ({ createClient }: { createClient: GameEngineClientFactory }) =>
+        useGameSession(
+          { mode: "twoPlayers" },
+          { createClient, evaluationEnabled: true },
+        ),
+      { initialProps: { createClient: firstFactory } },
+    );
+
+    await waitFor(() =>
+      expect(result.current.evaluationState).toEqual({
+        phase: "ready",
+        evaluation: firstEvaluation,
+        stage: 3,
+      }),
+    );
+
+    rerender({ createClient: secondFactory });
+    await waitFor(() =>
+      expect(secondClient.evaluatePosition).toHaveBeenCalledOnce(),
+    );
+    expect(firstClient.dispose).toHaveBeenCalledOnce();
+    expect(result.current.evaluationState).toEqual({
+      phase: "loading",
+      positionKey: secondInitial.positionKey,
+    });
+
+    await act(async () => {
+      resolveSecondEvaluation(secondEvaluation);
+      await Promise.resolve();
+    });
+    expect(result.current.evaluationState).toEqual({
+      phase: "ready",
+      evaluation: secondEvaluation,
+      stage: 1,
+    });
   });
 
   it("keeps the human move visible until its color-change feedback finishes", async () => {
