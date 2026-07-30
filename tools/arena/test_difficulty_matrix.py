@@ -38,6 +38,22 @@ def profile(level: int, depth: int = 5) -> dict:
     }
 
 
+def aggregate_result(
+    *, score_rate: float = 0.6, clean: bool = True, accepted: bool = True
+) -> dict:
+    return {
+        "stronger_score_rate": score_rate,
+        "clean": clean,
+        "accepted": accepted,
+        "seed_reports": [
+            {
+                "report": "seed-7/level-2-vs-1.json",
+                "report_sha256": "report-sha",
+            }
+        ],
+    }
+
+
 class DifficultyMatrixTest(unittest.TestCase):
     def test_formal_gate_rejects_one_seed_and_one_opening(self) -> None:
         with self.assertRaisesRegex(ValueError, "at least 2 unique seeds"):
@@ -140,6 +156,70 @@ class DifficultyMatrixTest(unittest.TestCase):
                 "deterministic-cluster-bootstrap-opening-pair-across-seeds",
             )
             self.assertEqual(len(identity["profile"]["configs"]), 10)
+
+    def test_matrix_report_preserves_schema_checksum_and_formal_gate(self) -> None:
+        identity = {"repository": {"dirty": False}}
+        aggregate = aggregate_result()
+        report = runner.build_matrix_report(
+            "fixture-profiles", identity, [aggregate], formal_adjacent=True
+        )
+
+        self.assertEqual(
+            list(report),
+            [
+                "schema_version",
+                "profile_set_id",
+                "measurement_identity",
+                "pair_report_bundle_sha256",
+                "pair_report_count",
+                "monotonic",
+                "clean",
+                "adjacent_ladder_gate",
+                "pairs",
+            ],
+        )
+        self.assertEqual(report["schema_version"], 2)
+        self.assertEqual(report["pair_report_count"], 1)
+        self.assertEqual(
+            report["pair_report_bundle_sha256"],
+            hashlib.sha256(
+                b"seed-7/level-2-vs-1.json\0report-sha\n"
+            ).hexdigest(),
+        )
+        self.assertTrue(report["monotonic"])
+        self.assertTrue(report["clean"])
+        self.assertEqual(
+            report["adjacent_ladder_gate"],
+            {
+                "accepted": True,
+                "minimum_opening_pairs_per_seed": 32,
+                "minimum_seed_count": 2,
+                "score_band": [0.5, 0.75],
+                "bootstrap_95_guard_band": [0.4, 0.85],
+                "repository_clean": True,
+            },
+        )
+        self.assertIs(report["pairs"][0], aggregate)
+
+    def test_matrix_report_keeps_formal_and_exploratory_acceptance_separate(self) -> None:
+        dirty_formal = runner.build_matrix_report(
+            "fixture-profiles",
+            {"repository": {"dirty": True}},
+            [aggregate_result()],
+            formal_adjacent=True,
+        )
+        self.assertFalse(dirty_formal["adjacent_ladder_gate"]["accepted"])
+        self.assertFalse(dirty_formal["adjacent_ladder_gate"]["repository_clean"])
+
+        exploratory = runner.build_matrix_report(
+            "fixture-profiles",
+            {"repository": {"dirty": True}},
+            [aggregate_result(score_rate=0.49)],
+            formal_adjacent=False,
+        )
+        self.assertFalse(exploratory["monotonic"])
+        self.assertTrue(exploratory["clean"])
+        self.assertIsNone(exploratory["adjacent_ladder_gate"])
 
 
 if __name__ == "__main__":

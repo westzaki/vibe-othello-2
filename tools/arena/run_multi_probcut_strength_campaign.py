@@ -496,6 +496,99 @@ def pair_telemetry_total(stages: list[dict[str, Any]], pairs: list[dict[str, int
     )
 
 
+def execute_stage(
+    args: argparse.Namespace,
+    profile: dict[str, Any],
+    corpus_index: int,
+    openings: Path,
+    seed: int,
+    limit_name: str,
+    limit_args: list[str],
+    exact_endgame_empties: int,
+    comparison: str,
+    candidate_mode: str,
+    baseline_mode: str,
+) -> dict[str, Any]:
+    directory = args.output_dir / f"openings-{corpus_index}" / f"seed-{seed}" / limit_name
+    report_path = directory / f"{comparison}.json"
+    resume_path = directory / f"{comparison}.resume.json"
+    command = command_for(
+        args,
+        openings,
+        seed,
+        limit_args,
+        candidate_mode,
+        baseline_mode,
+        exact_endgame_empties,
+        report_path,
+    )
+    if args.dry_run:
+        return {"comparison": comparison, "command": command, "status": "dry-run"}
+
+    if report_path.exists() and not args.resume:
+        raise CampaignError(f"stale report exists (use --resume): {report_path}")
+    resume_identity = stage_resume_identity(args, openings, command)
+    if report_path.exists():
+        if not resume_path.is_file():
+            raise CampaignError(f"resume sidecar is missing: {resume_path}")
+        resume_data = load_json(resume_path)
+        if resume_data.get("identity") != resume_identity:
+            raise CampaignError(f"resume identity mismatch: {resume_path}")
+        if resume_data.get("report_sha256") != sha256_file(report_path):
+            raise CampaignError(f"resumed report checksum mismatch: {report_path}")
+        report = load_json(report_path)
+        status = "resumed"
+    else:
+        directory.mkdir(parents=True, exist_ok=True)
+        completed = subprocess.run(command, check=False, capture_output=True, text=True)
+        if completed.returncode != 0:
+            raise CampaignError(
+                f"arena failed ({completed.returncode})\n"
+                f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
+            )
+        report = load_json(report_path)
+        status = "completed"
+
+    validate_report(
+        report,
+        report_path,
+        args,
+        profile,
+        candidate_mode,
+        baseline_mode,
+        limit_name,
+        exact_endgame_empties,
+        seed,
+        openings,
+    )
+    if status == "completed":
+        resume_path.write_text(
+            json.dumps(
+                {
+                    "identity": resume_identity,
+                    "report_sha256": sha256_file(report_path),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    return {
+        "opening_corpus_index": corpus_index,
+        "opening_corpus_sha256": sha256_file(openings),
+        "seed": seed,
+        "limit": limit_name,
+        "comparison": comparison,
+        "candidate_probcut": candidate_mode,
+        "baseline_probcut": baseline_mode,
+        "status": status,
+        "report": str(report_path),
+        "summary": stage_summary(report, comparison),
+        "same_config_sanity": report["same_artifact_sanity"],
+    }
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
     for path, label in (
         (args.arena_executable, "arena executable"),
@@ -522,83 +615,20 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         for seed in args.seeds:
             for limit_name, limit_args, exact_endgame_empties in stage_limits(args):
                 for comparison, (candidate_mode, baseline_mode) in COMPARISONS.items():
-                    directory = args.output_dir / f"openings-{corpus_index}" / f"seed-{seed}" / limit_name
-                    report_path = directory / f"{comparison}.json"
-                    resume_path = directory / f"{comparison}.resume.json"
-                    command = command_for(
-                        args,
-                        openings,
-                        seed,
-                        limit_args,
-                        candidate_mode,
-                        baseline_mode,
-                        exact_endgame_empties,
-                        report_path,
-                    )
-                    if args.dry_run:
-                        stages.append({"comparison": comparison, "command": command, "status": "dry-run"})
-                        continue
-                    if report_path.exists() and not args.resume:
-                        raise CampaignError(f"stale report exists (use --resume): {report_path}")
-                    resume_identity = stage_resume_identity(args, openings, command)
-                    if report_path.exists():
-                        if not resume_path.is_file():
-                            raise CampaignError(f"resume sidecar is missing: {resume_path}")
-                        resume_data = load_json(resume_path)
-                        if resume_data.get("identity") != resume_identity:
-                            raise CampaignError(f"resume identity mismatch: {resume_path}")
-                        if resume_data.get("report_sha256") != sha256_file(report_path):
-                            raise CampaignError(f"resumed report checksum mismatch: {report_path}")
-                        report = load_json(report_path)
-                        status = "resumed"
-                    else:
-                        directory.mkdir(parents=True, exist_ok=True)
-                        completed = subprocess.run(command, check=False, capture_output=True, text=True)
-                        if completed.returncode != 0:
-                            raise CampaignError(
-                                f"arena failed ({completed.returncode})\nstdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
-                            )
-                        report = load_json(report_path)
-                        status = "completed"
-                    validate_report(
-                        report,
-                        report_path,
-                        args,
-                        profile,
-                        candidate_mode,
-                        baseline_mode,
-                        limit_name,
-                        exact_endgame_empties,
-                        seed,
-                        openings,
-                    )
-                    if status == "completed":
-                        resume_path.write_text(
-                            json.dumps(
-                                {
-                                    "identity": resume_identity,
-                                    "report_sha256": sha256_file(report_path),
-                                },
-                                indent=2,
-                                sort_keys=True,
-                            )
-                            + "\n",
-                            encoding="utf-8",
-                        )
                     stages.append(
-                        {
-                            "opening_corpus_index": corpus_index,
-                            "opening_corpus_sha256": sha256_file(openings),
-                            "seed": seed,
-                            "limit": limit_name,
-                            "comparison": comparison,
-                            "candidate_probcut": candidate_mode,
-                            "baseline_probcut": baseline_mode,
-                            "status": status,
-                            "report": str(report_path),
-                            "summary": stage_summary(report, comparison),
-                            "same_config_sanity": report["same_artifact_sanity"],
-                        }
+                        execute_stage(
+                            args,
+                            profile,
+                            corpus_index,
+                            openings,
+                            seed,
+                            limit_name,
+                            limit_args,
+                            exact_endgame_empties,
+                            comparison,
+                            candidate_mode,
+                            baseline_mode,
+                        )
                     )
     completed_stages = [stage for stage in stages if "summary" in stage]
     strict_sanity_stages = [

@@ -495,6 +495,44 @@ def write_summary(path: Path, matrix: dict[str, Any]) -> None:
     path.write_text("\n".join(rows), encoding="utf-8")
 
 
+def build_matrix_report(
+    profile_set_id: str,
+    identity: dict[str, Any],
+    aggregates: list[dict[str, Any]],
+    formal_adjacent: bool,
+) -> dict[str, Any]:
+    monotonic = all(
+        report["stronger_score_rate"] >= ADJACENT_SCORE_MIN for report in aggregates
+    )
+    clean = all(report["clean"] for report in aggregates)
+    repository_clean = not identity["repository"]["dirty"]
+    adjacent_gate = None
+    if formal_adjacent:
+        adjacent_gate = {
+            "accepted": all(report["accepted"] for report in aggregates)
+            and repository_clean,
+            "minimum_opening_pairs_per_seed": MIN_ADJACENT_OPENING_PAIRS,
+            "minimum_seed_count": MIN_ADJACENT_SEEDS,
+            "score_band": [ADJACENT_SCORE_MIN, ADJACENT_SCORE_MAX],
+            "bootstrap_95_guard_band": [
+                ADJACENT_CI_GUARD_MIN,
+                ADJACENT_CI_GUARD_MAX,
+            ],
+            "repository_clean": repository_clean,
+        }
+    return {
+        "schema_version": 2,
+        "profile_set_id": profile_set_id,
+        "measurement_identity": identity,
+        "pair_report_bundle_sha256": evidence_bundle_sha256(aggregates),
+        "pair_report_count": sum(len(pair["seed_reports"]) for pair in aggregates),
+        "monotonic": monotonic,
+        "clean": clean,
+        "adjacent_ladder_gate": adjacent_gate,
+        "pairs": aggregates,
+    }
+
+
 def run(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     profile_set_id, profiles = load_profiles(args.profiles)
@@ -539,34 +577,15 @@ def run(argv: list[str] | None = None) -> int:
         )
         for weaker, stronger in pairs
     ]
-    monotonic = all(report["stronger_score_rate"] >= ADJACENT_SCORE_MIN
-                    for report in aggregates)
-    clean = all(report["clean"] for report in aggregates)
-    repository_clean = not identity["repository"]["dirty"]
-    adjacent_gate = None
-    if formal_adjacent:
-        adjacent_gate = {
-            "accepted": all(report["accepted"] for report in aggregates) and repository_clean,
-            "minimum_opening_pairs_per_seed": MIN_ADJACENT_OPENING_PAIRS,
-            "minimum_seed_count": MIN_ADJACENT_SEEDS,
-            "score_band": [ADJACENT_SCORE_MIN, ADJACENT_SCORE_MAX],
-            "bootstrap_95_guard_band": [ADJACENT_CI_GUARD_MIN, ADJACENT_CI_GUARD_MAX],
-            "repository_clean": repository_clean,
-        }
-    matrix = {
-        "schema_version": 2,
-        "profile_set_id": profile_set_id,
-        "measurement_identity": identity,
-        "pair_report_bundle_sha256": evidence_bundle_sha256(aggregates),
-        "pair_report_count": sum(len(pair["seed_reports"]) for pair in aggregates),
-        "monotonic": monotonic,
-        "clean": clean,
-        "adjacent_ladder_gate": adjacent_gate,
-        "pairs": aggregates,
-    }
+    matrix = build_matrix_report(profile_set_id, identity, aggregates, formal_adjacent)
     write_json(args.output_dir / "matrix.json", matrix)
     write_summary(args.output_dir / "summary.md", matrix)
-    accepted = adjacent_gate["accepted"] if adjacent_gate is not None else monotonic and clean
+    adjacent_gate = matrix["adjacent_ladder_gate"]
+    accepted = (
+        adjacent_gate["accepted"]
+        if adjacent_gate is not None
+        else matrix["monotonic"] and matrix["clean"]
+    )
     return 0 if accepted else 1
 
 

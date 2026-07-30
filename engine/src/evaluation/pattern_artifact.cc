@@ -1,5 +1,6 @@
 #include "vibe_othello/evaluation/pattern_artifact.h"
 
+#include "pattern_checksum_internal.h"
 #include "vibe_othello/evaluation/pattern.h"
 
 #include <algorithm>
@@ -8,7 +9,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iomanip>
 #include <limits>
 #include <optional>
 #include <span>
@@ -21,8 +21,6 @@
 namespace vibe_othello::evaluation {
 namespace {
 
-inline constexpr std::uint32_t kCrc32Initial = 0xFFFF'FFFFU;
-inline constexpr std::uint32_t kCrc32Polynomial = 0xEDB8'8320U;
 inline constexpr std::uint16_t kRuntimePhaseCount = 13;
 
 struct ArtifactManifestFields {
@@ -296,28 +294,6 @@ parse_trained_phases(std::string_view json, std::string_view manifest_label, std
   return phases;
 }
 
-[[nodiscard]] std::uint32_t crc32(std::span<const std::uint8_t> bytes) noexcept {
-  std::uint32_t crc = kCrc32Initial;
-  for (const std::uint8_t byte : bytes) {
-    crc ^= byte;
-    for (int bit = 0; bit < 8; ++bit) {
-      const std::uint32_t mask = 0U - (crc & 1U);
-      crc = (crc >> 1U) ^ (kCrc32Polynomial & mask);
-    }
-  }
-  return ~crc;
-}
-
-[[nodiscard]] std::string runtime_checksum_string(std::span<const std::uint8_t> artifact) {
-  if (artifact.size() < sizeof(std::uint32_t)) {
-    return {};
-  }
-  std::ostringstream output;
-  output << "0x" << std::hex << std::nouppercase << std::setfill('0') << std::setw(8)
-         << crc32(artifact.first(artifact.size() - sizeof(std::uint32_t)));
-  return output.str();
-}
-
 [[nodiscard]] std::optional<std::string> validate_manifest_contract(std::string_view manifest_text,
                                                                     std::string_view path) {
   const std::optional<std::string> format = json_string_field(manifest_text, "format");
@@ -437,7 +413,7 @@ load_pattern_artifact_core(const ArtifactManifestFields& fields, std::string_vie
     return fail_core("artifact weights are too small: " + std::string(weights_label));
   }
 
-  const std::string checksum = runtime_checksum_string(artifact);
+  const std::string checksum = pattern_checksum_internal::runtime_checksum_string(artifact);
   if (checksum != fields.weights_checksum) {
     return fail_core("artifact checksum mismatch for " + std::string(manifest_label) +
                      ": manifest " + fields.weights_checksum + ", actual " + checksum);
