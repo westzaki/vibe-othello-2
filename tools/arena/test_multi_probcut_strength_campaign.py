@@ -10,6 +10,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 def load_runner(path: Path):
@@ -48,6 +49,37 @@ def profile_text(*, uncovered_single_domain: bool = False) -> str:
         domain = f"\t{phase}\tmove\t20\t20\t8\t{{}}\tfalse\t0\t0\t0\t1\t0\t1\t3\t-100\t100\t-80\t80"
         rows.extend((identity + domain.format(3), identity + domain.format(4)))
     return "\n".join(rows) + "\n"
+
+
+def make_stage_args(root: Path, *, dry_run: bool, resume: bool) -> argparse.Namespace:
+    files = {
+        name: root / name
+        for name in ("arena", "artifact.json", "weights.bin", "profile.tsv", "openings.txt")
+    }
+    for name, path in files.items():
+        path.write_bytes(f"fixture {name}\n".encode())
+    return argparse.Namespace(
+        arena_executable=files["arena"],
+        artifact_manifest=files["artifact.json"],
+        artifact_weights=files["weights.bin"],
+        probcut_profile=files["profile.tsv"],
+        output_dir=root / "output",
+        search_preset="full",
+        bootstrap_seed=9,
+        bootstrap_samples=1_000,
+        minimum_opening_pairs=100,
+        tt_bytes=1024,
+        minimum_margin=0,
+        maximum_margin=10,
+        minimum_confidence=0.0,
+        maximum_probes=2,
+        maximum_shallow_overhead_ratio=0.25,
+        opening_limit=100,
+        persistent_session=True,
+        dry_run=dry_run,
+        resume=resume,
+        openings=[files["openings.txt"]],
+    )
 
 
 class CampaignTests(unittest.TestCase):
@@ -159,6 +191,115 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(self.runner.pair_telemetry_total(stages, pair, "attempts"), 30)
         self.assertEqual(self.runner.pair_telemetry_total(stages, pair, "successes"), 4)
         self.assertGreater(self.runner.wilson_upper_bound(0, 100), 0.0)
+
+    def test_execute_stage_dry_run_only_builds_the_command(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = make_stage_args(root, dry_run=True, resume=False)
+            with mock.patch.object(self.runner, "stage_resume_identity") as resume_identity:
+                result = self.runner.execute_stage(
+                    args,
+                    {},
+                    1,
+                    args.openings[0],
+                    7,
+                    "fixed-time-500ms",
+                    ["--limit-mode", "time", "--time-ms", "500"],
+                    8,
+                    "multi_off_forward",
+                    "multi",
+                    "off",
+                )
+
+            self.assertEqual(result["comparison"], "multi_off_forward")
+            self.assertEqual(result["status"], "dry-run")
+            self.assertIn("--candidate-probcut", result["command"])
+            self.assertIn("--baseline-probcut", result["command"])
+            self.assertFalse(args.output_dir.exists())
+            resume_identity.assert_not_called()
+
+    def test_execute_stage_writes_and_validates_resume_sidecar(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = make_stage_args(root, dry_run=False, resume=False)
+            report = {"same_artifact_sanity": {"neutral": True}}
+
+            def write_report(command: list[str], **_: object) -> mock.Mock:
+                report_path = Path(command[command.index("--report-out") + 1])
+                report_path.write_text(json.dumps(report), encoding="utf-8")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            summary = {"tested_policy_score_rate": 0.5}
+            with (
+                mock.patch.object(self.runner.subprocess, "run", side_effect=write_report) as run,
+                mock.patch.object(self.runner, "validate_report") as validate_report,
+                mock.patch.object(self.runner, "stage_summary", return_value=summary),
+            ):
+                completed = self.runner.execute_stage(
+                    args,
+                    {},
+                    1,
+                    args.openings[0],
+                    7,
+                    "fixed-time-500ms",
+                    ["--limit-mode", "time", "--time-ms", "500"],
+                    8,
+                    "multi_off_forward",
+                    "multi",
+                    "off",
+                )
+
+            self.assertEqual(completed["status"], "completed")
+            self.assertEqual(completed["summary"], summary)
+            run.assert_called_once()
+            validate_report.assert_called_once()
+            report_path = Path(completed["report"])
+            resume_path = report_path.with_suffix(".resume.json")
+            sidecar = json.loads(resume_path.read_text(encoding="utf-8"))
+            self.assertEqual(sidecar["report_sha256"], self.runner.sha256_file(report_path))
+
+            with (
+                mock.patch.object(self.runner.subprocess, "run") as stale_run,
+                self.assertRaisesRegex(self.runner.CampaignError, "stale report exists"),
+            ):
+                self.runner.execute_stage(
+                    args,
+                    {},
+                    1,
+                    args.openings[0],
+                    7,
+                    "fixed-time-500ms",
+                    ["--limit-mode", "time", "--time-ms", "500"],
+                    8,
+                    "multi_off_forward",
+                    "multi",
+                    "off",
+                )
+            stale_run.assert_not_called()
+
+            args.resume = True
+            with (
+                mock.patch.object(self.runner.subprocess, "run") as resumed_run,
+                mock.patch.object(self.runner, "validate_report") as resumed_validate,
+                mock.patch.object(self.runner, "stage_summary", return_value=summary),
+            ):
+                resumed = self.runner.execute_stage(
+                    args,
+                    {},
+                    1,
+                    args.openings[0],
+                    7,
+                    "fixed-time-500ms",
+                    ["--limit-mode", "time", "--time-ms", "500"],
+                    8,
+                    "multi_off_forward",
+                    "multi",
+                    "off",
+                )
+
+            self.assertEqual(resumed["status"], "resumed")
+            resumed_run.assert_not_called()
+            resumed_validate.assert_called_once()
 
     def test_report_validation_binds_limits_openings_bootstrap_artifact_and_gate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

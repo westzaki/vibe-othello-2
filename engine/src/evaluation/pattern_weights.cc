@@ -1,5 +1,6 @@
 #include "vibe_othello/evaluation/pattern_weights.h"
 
+#include "pattern_checksum_internal.h"
 #include "vibe_othello/evaluation/pattern.h"
 
 #include <algorithm>
@@ -14,8 +15,6 @@ namespace {
 
 inline constexpr std::array<std::uint8_t, 8> kMagic{'V', 'O', 'P', 'W', 'G', 'T', '\0', '\0'};
 inline constexpr std::uint16_t kReserved = 0;
-inline constexpr std::uint32_t kCrc32Initial = 0xFFFF'FFFFU;
-inline constexpr std::uint32_t kCrc32Polynomial = 0xEDB8'8320U;
 
 struct Header {
   std::uint16_t format_version = 0;
@@ -84,18 +83,6 @@ struct Reader {
 
 [[nodiscard]] PatternWeightsLoadResult fail(PatternWeightsLoadError error) noexcept {
   return PatternWeightsLoadResult{.weights = std::nullopt, .error = error};
-}
-
-[[nodiscard]] std::uint32_t crc32(std::span<const std::uint8_t> bytes) noexcept {
-  std::uint32_t crc = kCrc32Initial;
-  for (const std::uint8_t byte : bytes) {
-    crc ^= byte;
-    for (int bit = 0; bit < 8; ++bit) {
-      const std::uint32_t mask = 0U - (crc & 1U);
-      crc = (crc >> 1U) ^ (kCrc32Polynomial & mask);
-    }
-  }
-  return ~crc;
 }
 
 [[nodiscard]] std::optional<Header> read_header(Reader* reader) noexcept {
@@ -309,7 +296,7 @@ PatternWeightsLoadResult load_pattern_weights(const PatternManifest& manifest,
     return fail(PatternWeightsLoadError::truncated);
   }
   const std::uint32_t actual_checksum =
-      crc32(artifact.first(artifact.size() - sizeof(std::uint32_t)));
+      pattern_checksum_internal::crc32(artifact.first(artifact.size() - sizeof(std::uint32_t)));
   if (*expected_checksum != actual_checksum) {
     return fail(PatternWeightsLoadError::checksum_mismatch);
   }
