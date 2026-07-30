@@ -27,7 +27,7 @@ The current app supports:
 
 * initial position and reset
 * legal-move display, checked move application, and checked pass
-* separate hash-routed opening and game screens
+* separate hash-routed opening, game, and post-game review screens
 * a hash-routed settings screen with persistent sound-effects, position-bar,
   and undo toggles
 * opening setup draft retention across settings navigation
@@ -39,6 +39,9 @@ The current app supports:
 * ten CPU levels backed by the shared opponent profile set
 * optional on-demand coach analysis during the human turn in CPU games
 * live absolute-color disc counts and terminal winner display
+* Worker-owned per-ply records with move, pass, undo-truncation, and terminal snapshots
+* post-game replay with played/recommended markers, progressive bounded analysis,
+  deterministic beginner explanations, and up to three important moments
 * an optional live position bar backed by the default evaluator
 * sequential disc placement/color-change presentation with synthesized Web Audio effects
 * synchronized reduced-motion behavior across presentation, audio, and turn timing
@@ -106,7 +109,10 @@ own the live engine session, queue requests, or interpret board commands.
 The `EngineRuntime` class in `engineWorkerRuntime.ts` owns the serialized
 mutation queue, concurrent position-evaluation dispatch, live `WasmCore`,
 current position, undo history, loaded default evaluator, per-game random seed,
-difficulty profile lookup, and command dispatch. The internal
+difficulty profile lookup, authoritative in-memory `GameRecordV1`, and command
+dispatch. Every accepted move or pass records engine-produced before/after
+snapshots. Undo truncates both live history and the abandoned record suffix;
+reset creates a new record identity. The internal
 `runtimeAssets.ts` module dynamically imports the generated Emscripten module
 using Vite's `BASE_URL` and fetches the default evaluation pointer, manifest,
 and weights from the same base. The runtime converts C/WASM results into
@@ -123,6 +129,17 @@ passes. Restoring history resets the retained search session so future search
 state cannot leak backward across the restored position.
 
 The Worker runtime is the only app layer that calls `WasmCore`.
+
+`review/reviewRuntime.ts` owns a separate review job lifecycle. A review Worker
+replays the immutable record once from the engine initial position using checked
+WASM move/pass operations, validates every recorded position key, then analyzes
+eligible moves in order. CPU games analyze human moves; local games analyze
+both colors; passes and single-legal-move positions do not start a heavy
+search. Each analyzed position uses the existing complete-root adapter, which
+creates a fresh search session and cannot mutate the retained CPU session.
+Jobs publish partial progress between positions, continue after a per-position
+failure, and reject stale review/record identities. Successful results are
+cached by record, position, and review-profile identity.
 
 `analysis/positionAnalysis.ts` converts a complete-root WASM result into the
 shared app-level `PositionAnalysis` contract. That contract preserves the
@@ -144,19 +161,30 @@ must not be added to the recursive search or board core.
 * `cpuMove`, carrying the selected difficulty
 * `analyzeCoach`
 * `evaluatePosition`
+* `getGameRecord`
+* `startReview`
+* `getReviewStatus`
+* `cancelReview`
 
 Each request has an id; each response echoes the id and command. Success
 responses carry a `BoardSnapshot` and optionally a CPU move/search summary or
 coach analysis. An `evaluatePosition` response instead carries a typed position
-evaluation with its own position key.
+evaluation with its own position key. Dedicated responses carry a cloned game
+record or review status.
 Failure responses carry a user-readable message. `EngineWorkerClient` owns the
 Worker and the pending request map and rejects outstanding requests when the
 Worker fails or is disposed.
 
 ### React UI
 
-The React app uses a hash router for the opening and game screens. A small game
-flow provider owns only the configuration that crosses the route boundary. The
+The React app uses a hash router for the opening, game, settings, and review
+screens. The game-flow provider owns the configuration and completed in-memory
+record that cross route boundaries. A direct review URL without a completed
+record returns to opening. Entering review replaces the completed game history
+entry, so browser Back never remounts a new game and Forward can return to the
+same in-memory record. A game route reached while a completed record is still
+owned redirects back to review; only the explicit replay action starts a new
+game and clears that record. The
 game screen's `useGameSession` hook owns Worker lifecycle and game UI state,
 and composes the dedicated progression, coach, and position-evaluation hooks.
 `usePositionEvaluation.ts` owns position-evaluation loading and failure state,
@@ -171,6 +199,19 @@ keys. Screen components render serializable
 `BoardSnapshot` and summary objects only. They do not import the Emscripten
 module, inspect pointers, interpret C structs, or calculate engine rule state.
 
+The result dialog reserves its primary review control from its first render.
+It stays disabled with preparation copy until the completed record arrives.
+When review is ready on the first render it receives initial focus; otherwise
+the restart action receives initial focus and later record delivery does not
+move focus away from an action the user already selected. Completed-record
+delivery is also bound to the terminal position that requested it, so a late
+response after undo or restart cannot restore an obsolete review. Review
+creates a new Worker after the game Worker is disposed, can replay every
+recorded before/after snapshot before analysis finishes, and polls partial
+status while remaining interactive. The shared memoized board accepts
+purpose-specific played/recommended markers. Review explicitly disables move
+feedback, so timeline navigation never creates game animation or sound DOM.
+
 The opening screen stores `coachEnabled` only in CPU-game configuration. The
 coach option and controls are absent from local two-player games. Disabling the
 option prevents both the controls and coach requests rather than hiding only
@@ -179,8 +220,9 @@ the rendered result.
 The sound, position-bar, and undo settings are app-level UI state persisted
 under browser-local storage keys. All three default to enabled and fail open in
 memory when storage is unavailable.
-The game-flow provider separately owns an in-memory opening setup draft and the
-configuration of an active game. Navigating between the opening and settings
+The game-flow provider separately owns an in-memory opening setup draft, the
+configuration of an active game, and the completed record selected for review.
+Navigating between the opening and settings
 routes therefore preserves mode, human color, and CPU level without treating
 those unfinished selections as a started game or persisting them across reloads.
 Route transitions reset the document scroll position before paint and focus the new
@@ -243,9 +285,13 @@ moves. The strongest move is always present. A second move is comparable only
 when score kind, exact bound, and completed depth match and its score gap is at
 most two. The common analysis derives factual one-ply properties by calling
 WASM board operations on position copies: flipped count, opponent mobility,
-corner capture or concession, and forced pass. React owns the Japanese
-explanation strings and does not display a heuristic score as a calibrated
-probability. The hook compares both the returned snapshot and analysis position
+corner capture or concession, and forced pass. Review policy separately
+requires matching record, position, side-to-move perspective, score kind,
+exact bound, completed depth, legal membership, and non-stopped lifecycle
+before calculating a score gap. Its Japanese explanation and important-moment
+selection are deterministic pure adapters over those checked facts. Neither UI
+displays a heuristic score as a calibrated probability. The coach hook compares
+both the returned snapshot and analysis position
 keys with the requested key, not only the side to move, before accepting a
 result.
 
@@ -372,6 +418,13 @@ reports have matching score kinds, exact bounds, and completed depth and their
 engine-score gap is at most two. The score-gap rule compares candidates from
 one search and is not presented as win probability.
 
+Post-game review uses a separate `normal` profile with depth 4, 100,000 nodes,
+100 ms, and root exact solving disabled. Complete-root analysis requests all
+legal candidates so the played move is available even when it is last in
+engine order. The finite profile favors whole-game responsiveness and cannot
+enter level 10's 13-empty exact/fallback path. Passes and forced moves are
+handled from replayed engine facts without search.
+
 `normal` and `hard` enable PVS, aspiration, IID, midgame/endgame TT, TT/history/
 killer ordering, depth-gated internal mobility ordering, and parity ordering.
 They can select the fail-closed production Multi-ProbCut profile only for the
@@ -425,8 +478,9 @@ The implemented boundaries are checked at several levels:
 * `WasmCore` Node smokes cover board operations, artifact loading, evaluation,
   and bounded search
 * Web unit tests exercise runtime queue/reset/seed/artifact behavior without a
-  Worker, automatic turn scheduling without React, and coach freshness through
-  its dedicated hook
+  Worker, record/undo/reset contracts, review replay/progress/cancellation and
+  comparison policy, automatic turn scheduling without React, and coach
+  freshness through its dedicated hook
 * Web CI typechecks and builds React/Vite with generated runtime assets
 * Pages CI verifies the output contains the module, WASM binary, and a complete
   copied default artifact
@@ -436,23 +490,19 @@ smoke are not yet implemented.
 
 ## Current Limitations
 
-The browser app has no dedicated result route, persisted board history,
-evaluator-feature attribution, game review,
-opening book, hard cancellation, threaded WASM, or browser pthread support. A
-direct or reloaded game route has no persistent position and returns to the
-opening screen. The UI and profiles make no Elo or production-strength claim.
+The browser app has no dedicated result route, persisted/reloadable board
+history, evaluator-feature attribution, opening book, hard in-search
+cancellation, threaded WASM, or browser pthread support. A direct or reloaded
+game route has no persistent position and returns to the opening screen; the
+same applies to review after reload because V1 records are memory-only. The UI
+and profiles make no Elo or production-strength claim.
 
 Threaded WASM would require a separate design for shared state and hosting
-headers. Review labels, blunder thresholds, and human explanations belong in
-an app-level adapter over board history and search results, not in board core,
-recursive search, or evaluator hot paths.
-
-The common `PositionAnalysis` contract is intended as that adapter boundary.
-The current Worker records reversible live-game history only for undo; the
-position bar retains no per-move evaluation history. A future review screen must
-add authoritative per-ply review history and request the played move even
-when it is outside the coach's top two. A future advantage timeline must retain
-the typed evaluation kind and fixed-color perspective for every ply. The
+headers. Review policy remains an app-level adapter over authoritative board
+history and search results, not board core, recursive search, or evaluator hot
+paths. V1 does not persist records, show an advantage graph, or add opening-book
+explanations. A future advantage timeline must retain the typed evaluation kind
+and fixed-color perspective for every ply. The
 opening-confidence rule is also only a conservative temporary display policy; a
 future phase-calibrated display score should replace it without changing
 recursive evaluation. Raw search scores must not be labeled as win probability

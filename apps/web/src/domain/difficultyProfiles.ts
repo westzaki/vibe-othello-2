@@ -29,6 +29,16 @@ export const COACH_PROFILE: WasmAnalysisConfig = parseAnalysisConfig(
   objectValue(profileSetRoot.analysis_profiles, "analysis profiles").coach,
   "coach",
 );
+export const REVIEW_PROFILE_ID = "review-v1-depth4-n100k-t100";
+export const REVIEW_PROFILE: WasmAnalysisConfig = {
+  limits: {
+    maxDepth: 4,
+    maxNodes: 100_000,
+    maxTimeMs: 100,
+  },
+  preset: "normal",
+  exactEndgameEmpties: 0,
+};
 
 export function difficultyProfile(level: CpuLevel): DifficultyProfile {
   const profile = DIFFICULTY_PROFILES.find((candidate) => candidate.level === level);

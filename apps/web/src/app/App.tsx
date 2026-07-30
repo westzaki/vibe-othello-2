@@ -1,9 +1,18 @@
-import { HashRouter, Navigate, Route, Routes, useNavigate } from "react-router";
+import { useEffect } from "react";
+import {
+  HashRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router";
 
 import { primeGameAudio } from "../audio/gameAudio";
 import type { GameConfig } from "../domain/game";
 import { GameScreen } from "../screens/game/GameScreen";
 import { OpeningScreen } from "../screens/opening/OpeningScreen";
+import { ReviewScreen } from "../screens/review/ReviewScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { AppLayout } from "./layouts/AppLayout";
 import {
@@ -72,12 +81,35 @@ function SettingsRoute() {
 }
 
 function GameRoute() {
+  const location = useLocation();
   const navigate = useNavigate();
-  const { activeConfig, leaveGame } = useGameFlow();
+  const {
+    activeConfig,
+    completedRecord,
+    leaveGame,
+    openReview,
+    startGame,
+  } = useGameFlow();
   const { soundEnabled } = useSoundSettings();
   const { evaluationBarVisible } = useEvaluationBarSettings();
   const { undoEnabled } = useUndoSettings();
 
+  const replayRequested =
+    (
+      location.state as {
+        replayRequested?: unknown;
+      } | null
+    )?.replayRequested === true;
+
+  useEffect(() => {
+    if (replayRequested && completedRecord !== null) {
+      startGame(completedRecord.config);
+    }
+  }, [completedRecord, replayRequested, startGame]);
+
+  if (completedRecord !== null && !replayRequested) {
+    return <Navigate to="/review" replace />;
+  }
   if (activeConfig === null) {
     return <Navigate to="/" replace />;
   }
@@ -94,6 +126,35 @@ function GameRoute() {
       evaluationBarVisible={evaluationBarVisible}
       undoEnabled={undoEnabled}
       onExit={handleExit}
+      onReview={(record) => {
+        openReview(record);
+        void navigate("/review", { replace: true });
+      }}
+    />
+  );
+}
+
+function ReviewRoute() {
+  const navigate = useNavigate();
+  const { completedRecord, leaveGame } = useGameFlow();
+
+  if (completedRecord === null) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <ReviewScreen
+      record={completedRecord}
+      onPlayAgain={() => {
+        void navigate("/game", {
+          replace: true,
+          state: { replayRequested: true },
+        });
+      }}
+      onBackToSettings={() => {
+        leaveGame();
+        void navigate("/");
+      }}
     />
   );
 }
@@ -111,6 +172,7 @@ export default function App() {
                     <Route index element={<OpeningRoute />} />
                     <Route path="settings" element={<SettingsRoute />} />
                     <Route path="game" element={<GameRoute />} />
+                    <Route path="review" element={<ReviewRoute />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Routes>

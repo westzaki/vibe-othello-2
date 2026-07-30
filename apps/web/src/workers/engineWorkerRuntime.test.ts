@@ -12,7 +12,7 @@ import {
   EngineRuntime,
   type EngineDispatchResult,
 } from "./engineWorkerRuntime";
-import type { BoardSnapshot } from "./protocol";
+import type { BoardSnapshot, GameRecordV1 } from "./protocol";
 
 const initialPosition: WasmPosition = {
   player: 1n << 28n,
@@ -47,6 +47,13 @@ function boardSnapshot(result: EngineDispatchResult): BoardSnapshot {
     throw new Error("Expected a direct board snapshot result.");
   }
   return result;
+}
+
+function gameRecord(result: EngineDispatchResult): GameRecordV1 {
+  if (!("gameRecord" in result)) {
+    throw new Error("Expected a game record result.");
+  }
+  return result.gameRecord;
 }
 
 it("keeps engine session state behind the worker transport boundary", async () => {
@@ -85,7 +92,7 @@ it("keeps engine session state behind the worker transport boundary", async () =
   });
 
   const initialized = boardSnapshot(
-    await runtime.dispatch({ command: "init" }),
+    await runtime.dispatch({ command: "init", config: { mode: "twoPlayers" } }),
   );
   const moved = boardSnapshot(
     await runtime.dispatch({ command: "applyMove", squareIndex: 19 }),
@@ -143,7 +150,15 @@ it("serializes mutations and resets the seed and ply at a game boundary", async 
     newGameSeed,
   });
 
-  await runtime.dispatch({ command: "init" });
+  await runtime.dispatch({
+    command: "init",
+    config: {
+      mode: "cpu",
+      humanColor: "white",
+      difficulty: 5,
+      coachEnabled: false,
+    },
+  });
   const cpuMove = runtime.dispatch({ command: "cpuMove", difficulty: 5 });
   const reset = runtime.dispatch({ command: "reset" });
   await vi.waitFor(() => expect(loadEvaluationArtifact).toHaveBeenCalledOnce());
@@ -204,7 +219,18 @@ it("retries artifact loading after a failure without poisoning the queue", async
     newGameSeed: () => 31n,
   });
 
-  await runtime.dispatch({ command: "init" });
+  await runtime.dispatch({
+    command: "init",
+    config: {
+      mode: "cpu",
+      humanColor: "white",
+      difficulty: 5,
+      coachEnabled: false,
+    },
+  });
+  await expect(
+    runtime.dispatch({ command: "cpuMove", difficulty: 4 }),
+  ).rejects.toThrow("difficulty does not match");
   await expect(
     runtime.dispatch({ command: "cpuMove", difficulty: 5 }),
   ).rejects.toThrow("artifact unavailable");
@@ -253,7 +279,12 @@ it("undoes a CPU round back to the requested human side", async () => {
     newGameSeed: () => 7n,
   });
 
-  const initial = boardSnapshot(await runtime.dispatch({ command: "init" }));
+  const initial = boardSnapshot(
+    await runtime.dispatch({
+      command: "init",
+      config: { mode: "twoPlayers" },
+    }),
+  );
   await runtime.dispatch({ command: "applyMove", squareIndex: 19 });
   await runtime.dispatch({ command: "applyMove", squareIndex: 18 });
   const undone = boardSnapshot(
@@ -264,4 +295,262 @@ it("undoes a CPU round back to the requested human side", async () => {
   await expect(
     runtime.dispatch({ command: "undo", targetSideToMove: "black" }),
   ).rejects.toThrow("There is no move to undo.");
+});
+
+it("records local moves and passes with engine-produced snapshots", async () => {
+  const beforePass: WasmPosition = {
+    player: 1n << 27n,
+    opponent: (1n << 28n) | (1n << 19n),
+    sideToMove: "white",
+  };
+  const afterPass: WasmPosition = {
+    player: (1n << 28n) | (1n << 19n),
+    opponent: 1n << 27n,
+    sideToMove: "black",
+  };
+  const afterWhiteMove: WasmPosition = {
+    player: 1n << 18n,
+    opponent: (1n << 19n) | (1n << 28n),
+    sideToMove: "white",
+  };
+  const queryPosition = vi.fn((position: WasmPosition): WasmPositionQuery => {
+    if (position === initialPosition) {
+      return { legalMoves: 1n << 19n, hasLegalMove: true, isTerminal: false };
+    }
+    if (position === beforePass) {
+      return { legalMoves: 0n, hasLegalMove: false, isTerminal: false };
+    }
+    if (position === afterPass) {
+      return { legalMoves: 1n << 18n, hasLegalMove: true, isTerminal: false };
+    }
+    return { legalMoves: 1n << 17n, hasLegalMove: true, isTerminal: false };
+  });
+  const engine = {
+    initialPosition: vi.fn(() => initialPosition),
+    queryPosition,
+    applyMove: vi.fn((position: WasmPosition) => {
+      const nextPosition = position === initialPosition ? beforePass : afterWhiteMove;
+      return { position: nextPosition, flipped: 0n, ...queryPosition(nextPosition) };
+    }),
+    applyPass: vi.fn(() => ({
+      position: afterPass,
+      flipped: 0n,
+      ...queryPosition(afterPass),
+    })),
+  } as unknown as WasmCore;
+  const runtime = new EngineRuntime({
+    loadCore: async () => engine,
+    newGameSeed: () => 1n,
+    newRecordId: () => "local-record",
+  });
+
+  await runtime.dispatch({ command: "init", config: { mode: "twoPlayers" } });
+  await runtime.dispatch({ command: "applyMove", squareIndex: 19 });
+  await runtime.dispatch({ command: "applyPass" });
+  await runtime.dispatch({ command: "applyMove", squareIndex: 18 });
+  const record = gameRecord(await runtime.dispatch({ command: "getGameRecord" }));
+
+  expect(record).toMatchObject({
+    version: 1,
+    recordId: "local-record",
+    completed: false,
+    finalResult: null,
+  });
+  expect(record.actions.map(({ actor, color, action }) => ({ actor, color, action })))
+    .toEqual([
+      {
+        actor: "localBlack",
+        color: "black",
+        action: { kind: "move", squareIndex: 19 },
+      },
+      { actor: "localWhite", color: "white", action: { kind: "pass" } },
+      {
+        actor: "localBlack",
+        color: "black",
+        action: { kind: "move", squareIndex: 18 },
+      },
+    ]);
+  expect(record.actions[0]?.beforeSnapshot.positionKey).toBe(
+    record.initialSnapshot.positionKey,
+  );
+  expect(record.actions[0]?.afterSnapshot.positionKey).toBe(
+    record.actions[1]?.beforeSnapshot.positionKey,
+  );
+});
+
+it("records an automatic pass by the configured CPU side", async () => {
+  const beforePass: WasmPosition = {
+    player: 1n << 27n,
+    opponent: 1n << 28n,
+    sideToMove: "white",
+  };
+  const afterPass: WasmPosition = {
+    player: 1n << 28n,
+    opponent: 1n << 27n,
+    sideToMove: "black",
+  };
+  const blocked: WasmPositionQuery = {
+    legalMoves: 0n,
+    hasLegalMove: false,
+    isTerminal: false,
+  };
+  const playable: WasmPositionQuery = {
+    legalMoves: 1n << 19n,
+    hasLegalMove: true,
+    isTerminal: false,
+  };
+  const engine = {
+    initialPosition: vi.fn(() => beforePass),
+    queryPosition: vi.fn((position: WasmPosition) =>
+      position.sideToMove === "white" ? blocked : playable,
+    ),
+    applyPass: vi.fn(() => ({
+      position: afterPass,
+      flipped: 0n,
+      ...playable,
+    })),
+  } as unknown as WasmCore;
+  const runtime = new EngineRuntime({
+    loadCore: async () => engine,
+    newGameSeed: () => 1n,
+    newRecordId: () => "cpu-pass-record",
+  });
+
+  await runtime.dispatch({
+    command: "init",
+    config: {
+      mode: "cpu",
+      humanColor: "black",
+      difficulty: 5,
+      coachEnabled: false,
+    },
+  });
+  await runtime.dispatch({ command: "applyPass" });
+
+  expect(
+    gameRecord(await runtime.dispatch({ command: "getGameRecord" })).actions[0],
+  ).toMatchObject({
+    actor: "cpu",
+    color: "white",
+    action: { kind: "pass" },
+  });
+});
+
+it("truncates the human move and following CPU action from the record on undo", async () => {
+  const afterHuman: WasmPosition = {
+    player: 1n << 18n,
+    opponent: (1n << 19n) | (1n << 28n),
+    sideToMove: "white",
+  };
+  const afterCpu: WasmPosition = {
+    player: 1n << 17n,
+    opponent: (1n << 18n) | (1n << 27n),
+    sideToMove: "black",
+  };
+  const queryPosition = vi.fn((position: WasmPosition): WasmPositionQuery => ({
+    legalMoves: position.sideToMove === "black" ? 1n << 19n : 1n << 18n,
+    hasLegalMove: true,
+    isTerminal: false,
+  }));
+  const engine = {
+    initialPosition: vi.fn(() => initialPosition),
+    queryPosition,
+    applyMove: vi.fn((position: WasmPosition) => {
+      const nextPosition = position.sideToMove === "black" ? afterHuman : afterCpu;
+      return { position: nextPosition, flipped: 0n, ...queryPosition(nextPosition) };
+    }),
+  } as unknown as WasmCore;
+  const artifact = {
+    chooseOpponentMove: vi.fn(() => ({ ...opponentMove, bestMoveSquare: 18 })),
+    resetSearchSession: vi.fn(),
+  } as unknown as WasmEvaluationArtifact;
+  const runtime = new EngineRuntime({
+    loadCore: async () => engine,
+    loadEvaluationArtifact: async () => artifact,
+    newGameSeed: () => 2n,
+    newRecordId: () => "cpu-record",
+  });
+
+  await runtime.dispatch({
+    command: "init",
+    config: {
+      mode: "cpu",
+      humanColor: "black",
+      difficulty: 5,
+      coachEnabled: true,
+    },
+  });
+  await runtime.dispatch({ command: "applyMove", squareIndex: 19 });
+  await runtime.dispatch({ command: "cpuMove", difficulty: 5 });
+  expect(
+    gameRecord(await runtime.dispatch({ command: "getGameRecord" })).actions.map(
+      (action) => action.actor,
+    ),
+  ).toEqual(["human", "cpu"]);
+
+  await runtime.dispatch({ command: "undo", targetSideToMove: "black" });
+  expect(
+    gameRecord(await runtime.dispatch({ command: "getGameRecord" })).actions,
+  ).toEqual([]);
+});
+
+it("starts a fresh immutable record on reset and completes it at terminal", async () => {
+  const terminalPosition: WasmPosition = {
+    player: 0n,
+    opponent: (1n << 28n) | (1n << 27n) | (1n << 19n),
+    sideToMove: "white",
+  };
+  const initialQuery: WasmPositionQuery = {
+    legalMoves: 1n << 19n,
+    hasLegalMove: true,
+    isTerminal: false,
+  };
+  const terminalQuery: WasmPositionQuery = {
+    legalMoves: 0n,
+    hasLegalMove: false,
+    isTerminal: true,
+  };
+  const engine = {
+    initialPosition: vi.fn(() => initialPosition),
+    queryPosition: vi.fn((position: WasmPosition) =>
+      position === initialPosition ? initialQuery : terminalQuery,
+    ),
+    applyMove: vi.fn(() => ({
+      position: terminalPosition,
+      flipped: 1n << 27n,
+      ...terminalQuery,
+    })),
+  } as unknown as WasmCore;
+  const ids = ["record-a", "record-b"];
+  const runtime = new EngineRuntime({
+    loadCore: async () => engine,
+    newGameSeed: () => 3n,
+    newRecordId: () => ids.shift() ?? "unexpected",
+  });
+
+  await runtime.dispatch({ command: "init", config: { mode: "twoPlayers" } });
+  await runtime.dispatch({ command: "applyMove", squareIndex: 19 });
+  const completed = gameRecord(
+    await runtime.dispatch({ command: "getGameRecord" }),
+  );
+  expect(completed).toMatchObject({
+    recordId: "record-a",
+    completed: true,
+    finalResult: { winner: "black" },
+  });
+
+  completed.actions.length = 0;
+  expect(
+    gameRecord(await runtime.dispatch({ command: "getGameRecord" })).actions,
+  ).toHaveLength(1);
+
+  await runtime.dispatch({ command: "reset" });
+  expect(
+    gameRecord(await runtime.dispatch({ command: "getGameRecord" })),
+  ).toMatchObject({
+    recordId: "record-b",
+    actions: [],
+    completed: false,
+    finalResult: null,
+  });
 });

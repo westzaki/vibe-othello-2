@@ -60,13 +60,14 @@ describe("GameEventOverlay", () => {
 
   it("shows the winner and final score in a modal game result", async () => {
     const user = userEvent.setup();
+    const onReview = vi.fn();
     render(
       <>
         <button type="button">背後の操作</button>
         <GameEventOverlay
           config={{ mode: "cpu", humanColor: "white", difficulty: 5, coachEnabled: true }}
           state={{ phase: "ready", snapshot: terminalSnapshot(), error: null }}
-          resultActions={{ onRestart: vi.fn(), onExit: vi.fn() }}
+          resultActions={{ onReview, onRestart: vi.fn(), onExit: vi.fn() }}
         />
       </>,
     );
@@ -76,18 +77,71 @@ describe("GameEventOverlay", () => {
       "true",
     );
     expect(screen.getByLabelText("最終スコア 黒 29、白 35")).toBeInTheDocument();
+    const review = screen.getByRole("button", { name: "対局をふりかえる" });
     const restart = screen.getByRole("button", { name: "↻ もう一度" });
     const exit = screen.getByRole("button", { name: "対戦設定" });
     const background = screen.getByRole("button", { name: "背後の操作" });
-    expect(restart).toHaveFocus();
+    expect(review).toHaveFocus();
 
+    await user.tab();
+    expect(restart).toHaveFocus();
     await user.tab();
     expect(exit).toHaveFocus();
     await user.tab();
-    expect(restart).toHaveFocus();
+    expect(review).toHaveFocus();
     await user.tab({ shift: true });
     expect(exit).toHaveFocus();
     expect(background).not.toHaveFocus();
+
+    await user.click(review);
+    expect(onReview).toHaveBeenCalledOnce();
+  });
+
+  it("keeps focus in place when the completed record makes review available", async () => {
+    const user = userEvent.setup();
+    const onReview = vi.fn();
+    const onRestart = vi.fn();
+    const onExit = vi.fn();
+    const rendered = render(
+      <GameEventOverlay
+        config={{ mode: "twoPlayers" }}
+        state={{ phase: "ready", snapshot: terminalSnapshot(), error: null }}
+        resultActions={{
+          reviewAvailable: true,
+          onRestart,
+          onExit,
+        }}
+      />,
+    );
+
+    const preparing = screen.getByRole("button", {
+      name: "ふりかえりを準備中",
+    });
+    const restart = screen.getByRole("button", { name: "↻ もう一度" });
+    expect(preparing).toBeDisabled();
+    expect(restart).toHaveFocus();
+
+    await user.tab();
+    const exit = screen.getByRole("button", { name: "対戦設定" });
+    expect(exit).toHaveFocus();
+
+    rendered.rerender(
+      <GameEventOverlay
+        config={{ mode: "twoPlayers" }}
+        state={{ phase: "ready", snapshot: terminalSnapshot(), error: null }}
+        resultActions={{
+          reviewAvailable: true,
+          onReview,
+          onRestart,
+          onExit,
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "対局をふりかえる" }),
+    ).toBeEnabled();
+    expect(exit).toHaveFocus();
   });
 
   it("does not cover a terminal error with the result dialog", () => {

@@ -386,4 +386,89 @@ describe("OthelloBoard move feedback", () => {
       vi.useRealTimers();
     }
   });
+
+  it("renders review markers on occupied and empty squares with accessible labels", () => {
+    const cells = initialCells();
+    cells[19] = "black";
+    render(
+      <OthelloBoard
+        snapshot={snapshot(cells)}
+        interactive={false}
+        soundEnabled={false}
+        reducedMotion={false}
+        moveFeedbackEnabled={false}
+        markers={[
+          {
+            squareIndex: 19,
+            kind: "played",
+            label: "実",
+            ariaLabel: "実際に打った場所",
+          },
+          {
+            squareIndex: 26,
+            kind: "recommended",
+            label: "推",
+            ariaLabel: "おすすめの場所",
+          },
+          {
+            squareIndex: 37,
+            kind: "both",
+            label: "✓",
+            ariaLabel: "実戦手とおすすめ手が同じ",
+          },
+        ]}
+        onPlay={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: "d3 黒石、実際に打った場所",
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", {
+        name: "c4 空きマス、おすすめの場所",
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", {
+        name: "f5 空きマス、実戦手とおすすめ手が同じ",
+      }),
+    ).toBeDisabled();
+    expect(screen.getByText("実")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("推")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("✓")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("keeps review snapshot changes static when move feedback is disabled", () => {
+    const before = snapshot(initialCells(), [19]);
+    const { container, rerender } = render(
+      <OthelloBoard
+        snapshot={before}
+        interactive={false}
+        soundEnabled={false}
+        reducedMotion={false}
+        moveFeedbackEnabled={false}
+        onPlay={vi.fn()}
+      />,
+    );
+    const afterCells = initialCells();
+    afterCells[19] = "black";
+    afterCells[27] = "black";
+
+    rerender(
+      <OthelloBoard
+        snapshot={snapshot(afterCells)}
+        interactive={false}
+        soundEnabled={false}
+        reducedMotion={false}
+        moveFeedbackEnabled={false}
+        onPlay={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector("[data-disc-animation]")).not.toBeInTheDocument();
+    expect(audioMocks.playMoveFeedbackSounds).not.toHaveBeenCalled();
+  });
 });

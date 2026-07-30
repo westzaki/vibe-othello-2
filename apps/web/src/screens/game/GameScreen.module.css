@@ -785,6 +785,11 @@
   color: #fff;
 }
 
+.primaryResultButton:disabled {
+  cursor: progress;
+  opacity: 0.62;
+}
+
 .undoResultButton {
   margin-bottom: 9px;
   border: 2px solid var(--color-mint-dark);
@@ -796,6 +801,10 @@
   border: 2px solid #e1d5c5;
   background: #fff;
   color: var(--color-cocoa);
+}
+
+.restartResultButton {
+  margin-bottom: 9px;
 }
 
 .confetti i {

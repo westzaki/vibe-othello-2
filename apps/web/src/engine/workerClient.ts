@@ -6,9 +6,11 @@ import type {
   EngineRequestPayload,
   EngineResponse,
   EngineSuccessResponse,
+  GameRecordV1,
   PositionEvaluation,
+  ReviewStatus,
 } from "../workers/protocol";
-import type { CpuLevel, DiscColor } from "../domain/game";
+import type { CpuLevel, DiscColor, GameConfig } from "../domain/game";
 
 type PendingRequest = {
   resolve: (response: EngineSuccessResponse) => void;
@@ -35,8 +37,8 @@ export class EngineWorkerClient {
     });
   }
 
-  init(): Promise<BoardSnapshot> {
-    return this.requestSnapshot({ command: "init" });
+  init(config: GameConfig): Promise<BoardSnapshot> {
+    return this.requestSnapshot({ command: "init", config });
   }
 
   reset(): Promise<BoardSnapshot> {
@@ -88,6 +90,40 @@ export class EngineWorkerClient {
     return response.evaluation;
   }
 
+  async getGameRecord(): Promise<GameRecordV1> {
+    const response = await this.request({ command: "getGameRecord" });
+    if (response.gameRecord === undefined) {
+      throw new Error("Engine worker returned a game record response without a record.");
+    }
+    return response.gameRecord;
+  }
+
+  async startReview(record: GameRecordV1): Promise<ReviewStatus> {
+    return this.requestReviewStatus({ command: "startReview", record });
+  }
+
+  async getReviewStatus(
+    reviewId?: string,
+    recordId?: string,
+  ): Promise<ReviewStatus> {
+    return this.requestReviewStatus({
+      command: "getReviewStatus",
+      ...(reviewId === undefined ? {} : { reviewId }),
+      ...(recordId === undefined ? {} : { recordId }),
+    });
+  }
+
+  async cancelReview(
+    reviewId: string,
+    recordId: string,
+  ): Promise<ReviewStatus> {
+    return this.requestReviewStatus({
+      command: "cancelReview",
+      reviewId,
+      recordId,
+    });
+  }
+
   dispose(): void {
     this.rejectAll(new Error("Engine worker client was disposed."));
     this.worker.terminate();
@@ -99,6 +135,16 @@ export class EngineWorkerClient {
       throw new Error("Engine worker returned a board response without a snapshot.");
     }
     return response.snapshot;
+  }
+
+  private async requestReviewStatus(
+    payload: EngineRequestPayload,
+  ): Promise<ReviewStatus> {
+    const response = await this.request(payload);
+    if (response.reviewStatus === undefined) {
+      throw new Error("Engine worker returned a review response without a status.");
+    }
+    return response.reviewStatus;
   }
 
   private request(payload: EngineRequestPayload): Promise<EngineSuccessResponse> {
@@ -137,7 +183,7 @@ export class EngineWorkerClient {
 }
 
 export interface GameEngineClient {
-  init(): Promise<BoardSnapshot>;
+  init(config: GameConfig): Promise<BoardSnapshot>;
   reset(): Promise<BoardSnapshot>;
   applyMove(squareIndex: number): Promise<BoardSnapshot>;
   applyPass(): Promise<BoardSnapshot>;
@@ -145,11 +191,23 @@ export interface GameEngineClient {
   cpuMove(difficulty: CpuLevel): Promise<CpuMoveResult>;
   analyzeCoach(): Promise<CoachAnalysisResult>;
   evaluatePosition(): Promise<PositionEvaluation>;
+  getGameRecord?: () => Promise<GameRecordV1>;
+  dispose(): void;
+}
+
+export interface ReviewEngineClient {
+  startReview(record: GameRecordV1): Promise<ReviewStatus>;
+  getReviewStatus(reviewId?: string, recordId?: string): Promise<ReviewStatus>;
+  cancelReview(reviewId: string, recordId: string): Promise<ReviewStatus>;
   dispose(): void;
 }
 
 export type GameEngineClientFactory = () => GameEngineClient;
 
 export function createEngineWorkerClient(): GameEngineClient {
+  return new EngineWorkerClient();
+}
+
+export function createReviewWorkerClient(): ReviewEngineClient {
   return new EngineWorkerClient();
 }

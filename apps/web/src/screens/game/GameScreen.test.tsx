@@ -2,7 +2,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { BoardSnapshot, CoachAnalysis } from "../../workers/protocol";
+import type {
+  BoardSnapshot,
+  CoachAnalysis,
+  GameRecordV1,
+} from "../../workers/protocol";
 import { GameScreen } from "./GameScreen";
 
 const { useGameSessionMock } = vi.hoisted(() => ({
@@ -83,6 +87,87 @@ beforeEach(() => {
 });
 
 describe("GameScreen coach integration", () => {
+  it("prepares review without stealing focus when the completed record arrives", async () => {
+    const user = userEvent.setup();
+    const onReview = vi.fn();
+    const onExit = vi.fn();
+    const terminalSnapshot: BoardSnapshot = {
+      ...snapshot,
+      positionKey: "black:terminal-review",
+      legalMoves: [],
+      hasLegalMove: false,
+      isTerminal: true,
+      discCounts: { black: 36, white: 28 },
+      result: { black: 36, white: 28, winner: "black" },
+    };
+    const completedRecord: GameRecordV1 = {
+      version: 1,
+      recordId: "record-result",
+      config: { mode: "twoPlayers" },
+      initialSnapshot: terminalSnapshot,
+      actions: [],
+      finalResult: terminalSnapshot.result,
+      completed: true,
+    };
+    const baseSession = {
+      state: { phase: "ready", snapshot: terminalSnapshot, error: null },
+      coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
+      play: vi.fn(),
+      restart: vi.fn().mockResolvedValue(undefined),
+      undo: vi.fn(),
+      canUndo: false,
+      confirmPass: vi.fn(),
+      askCoach: vi.fn(),
+    };
+    useGameSessionMock.mockReturnValue({
+      ...baseSession,
+      completedRecord: null,
+    });
+
+    const rendered = render(
+      <GameScreen
+        config={{ mode: "twoPlayers" }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={onExit}
+        onReview={onReview}
+      />,
+    );
+
+    const preparing = screen.getByRole("button", {
+      name: "ふりかえりを準備中",
+    });
+    expect(preparing).toBeDisabled();
+    expect(screen.getByRole("button", { name: "↻ もう一度" })).toHaveFocus();
+
+    const exit = screen.getByRole("button", { name: "対戦設定" });
+    exit.focus();
+    expect(exit).toHaveFocus();
+
+    useGameSessionMock.mockReturnValue({
+      ...baseSession,
+      completedRecord,
+    });
+    rendered.rerender(
+      <GameScreen
+        config={{ mode: "twoPlayers" }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={onExit}
+        onReview={onReview}
+      />,
+    );
+
+    const review = screen.getByRole("button", { name: "対局をふりかえる" });
+    expect(review).toBeEnabled();
+    expect(exit).toHaveFocus();
+    await user.click(review);
+    expect(onReview).toHaveBeenCalledWith(completedRecord);
+  });
+
   it("keeps coach candidates on the board and the coach panel below it", () => {
     useGameSessionMock.mockReturnValue({
       state: { phase: "ready", snapshot, error: null },
