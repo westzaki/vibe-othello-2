@@ -59,6 +59,57 @@ describe("useGameSession", () => {
     vi.unstubAllGlobals();
   });
 
+  it("initializes the worker with the game config and exposes its completed record", async () => {
+    const config = { mode: "twoPlayers" } as const;
+    const terminal: BoardSnapshot = {
+      ...snapshot("black", []),
+      positionKey: "black:terminal",
+      isTerminal: true,
+      discCounts: { black: 40, white: 24 },
+      result: { black: 40, white: 24, winner: "black" },
+    };
+    const beforeTerminal = snapshot("black", [0], 63);
+    const record = {
+      version: 1,
+      recordId: "record-completed",
+      config,
+      initialSnapshot: beforeTerminal,
+      actions: [
+        {
+          ply: 1,
+          actor: "localBlack" as const,
+          color: "black" as const,
+          action: { kind: "move" as const, squareIndex: 0 },
+          beforeSnapshot: beforeTerminal,
+          afterSnapshot: terminal,
+        },
+      ],
+      finalResult: terminal.result,
+      completed: true,
+    } as const;
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(terminal),
+      reset: vi.fn(),
+      applyMove: vi.fn(),
+      applyPass: vi.fn(),
+      undo: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(),
+      getGameRecord: vi.fn().mockResolvedValue(record),
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(config, { createClient }),
+    );
+
+    await waitFor(() => expect(result.current.completedRecord).toEqual(record));
+    expect(client.init).toHaveBeenCalledWith(config);
+    expect(client.getGameRecord).toHaveBeenCalledOnce();
+  });
+
   it("automatically lets CPU play Black when the human selected White", async () => {
     vi.useFakeTimers();
     try {

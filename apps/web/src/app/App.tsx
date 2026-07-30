@@ -1,9 +1,11 @@
+import { useEffect } from "react";
 import { HashRouter, Navigate, Route, Routes, useNavigate } from "react-router";
 
 import { primeGameAudio } from "../audio/gameAudio";
 import type { GameConfig } from "../domain/game";
 import { GameScreen } from "../screens/game/GameScreen";
 import { OpeningScreen } from "../screens/opening/OpeningScreen";
+import { ReviewScreen } from "../screens/review/ReviewScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { AppLayout } from "./layouts/AppLayout";
 import {
@@ -73,10 +75,14 @@ function SettingsRoute() {
 
 function GameRoute() {
   const navigate = useNavigate();
-  const { activeConfig, leaveGame } = useGameFlow();
+  const { activeConfig, clearReview, leaveGame, openReview } = useGameFlow();
   const { soundEnabled } = useSoundSettings();
   const { evaluationBarVisible } = useEvaluationBarSettings();
   const { undoEnabled } = useUndoSettings();
+
+  useEffect(() => {
+    clearReview();
+  }, [clearReview]);
 
   if (activeConfig === null) {
     return <Navigate to="/" replace />;
@@ -94,6 +100,32 @@ function GameRoute() {
       evaluationBarVisible={evaluationBarVisible}
       undoEnabled={undoEnabled}
       onExit={handleExit}
+      onReview={(record) => {
+        openReview(record);
+        void navigate("/review");
+      }}
+    />
+  );
+}
+
+function ReviewRoute() {
+  const navigate = useNavigate();
+  const { completedRecord, leaveGame } = useGameFlow();
+
+  if (completedRecord === null) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <ReviewScreen
+      record={completedRecord}
+      onPlayAgain={() => {
+        void navigate("/game");
+      }}
+      onBackToSettings={() => {
+        leaveGame();
+        void navigate("/");
+      }}
     />
   );
 }
@@ -111,6 +143,7 @@ export default function App() {
                     <Route index element={<OpeningRoute />} />
                     <Route path="settings" element={<SettingsRoute />} />
                     <Route path="game" element={<GameRoute />} />
+                    <Route path="review" element={<ReviewRoute />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Routes>

@@ -13,7 +13,10 @@ import {
   type GameEngineClient,
   type GameEngineClientFactory,
 } from "../../../engine/workerClient";
-import type { BoardSnapshot } from "../../../workers/protocol";
+import type {
+  BoardSnapshot,
+  GameRecordV1,
+} from "../../../workers/protocol";
 import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
 import {
   gameSessionReducer,
@@ -40,10 +43,15 @@ export function useGameSession(
 ) {
   const [state, dispatch] = useReducer(gameSessionReducer, initialGameSessionState);
   const [canUndo, setCanUndo] = useState(false);
+  const [completedRecord, setCompletedRecord] =
+    useState<GameRecordV1 | null>(null);
   const clientRef = useRef<GameEngineClient | null>(null);
+  const configRef = useRef(config);
+  configRef.current = config;
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
   const undoableMoveCountRef = useRef(0);
+  const requestedRecordPositionKeyRef = useRef<string | null>(null);
   const pendingPassConfirmationRef = useRef<
     ((confirmed: boolean) => void) | null
   >(null);
@@ -147,12 +155,14 @@ export function useGameSession(
     operationInFlightRef.current = true;
     cancelPendingPassConfirmation();
     undoableMoveCountRef.current = 0;
+    requestedRecordPositionKeyRef.current = null;
     setCanUndo(false);
+    setCompletedRecord(null);
     dispatch({ type: "initialize" });
     resetCoach();
 
     void client
-      .init()
+      .init(configRef.current)
       .then((snapshot) => settleAutomaticTurns(client, snapshot, lifecycleId))
       .catch((error: unknown) => {
         if (isCurrentLifecycle(lifecycleId)) {
@@ -181,6 +191,47 @@ export function useGameSession(
     resetCoach,
     settleAutomaticTurns,
   ]);
+
+  useEffect(() => {
+    const snapshot = state.snapshot;
+    if (
+      state.phase !== "ready" ||
+      snapshot?.result === null ||
+      snapshot === null ||
+      requestedRecordPositionKeyRef.current === snapshot.positionKey
+    ) {
+      return;
+    }
+
+    const client = clientRef.current as
+      | (GameEngineClient & {
+          getGameRecord?: () => Promise<GameRecordV1>;
+        })
+      | null;
+    if (client?.getGameRecord === undefined) {
+      return;
+    }
+
+    const lifecycleId = lifecycleIdRef.current;
+    requestedRecordPositionKeyRef.current = snapshot.positionKey;
+    void client.getGameRecord().then(
+      (record) => {
+        if (
+          isCurrentLifecycle(lifecycleId) &&
+          record.finalResult !== null &&
+          record.actions.at(-1)?.afterSnapshot.positionKey ===
+            snapshot.positionKey
+        ) {
+          setCompletedRecord(record);
+        }
+      },
+      () => {
+        if (isCurrentLifecycle(lifecycleId)) {
+          requestedRecordPositionKeyRef.current = null;
+        }
+      },
+    );
+  }, [isCurrentLifecycle, state.phase, state.snapshot]);
 
   const { evaluationState, resetEvaluation } = usePositionEvaluation({
     enabled: evaluationEnabled,
@@ -268,6 +319,8 @@ export function useGameSession(
 
   const restart = useCallback(async () => {
     resetCoach();
+    requestedRecordPositionKeyRef.current = null;
+    setCompletedRecord(null);
     await runOperation("reset", async (client) => {
       const nextSnapshot = await client.reset();
       undoableMoveCountRef.current = 0;
@@ -287,6 +340,8 @@ export function useGameSession(
 
     resetCoach();
     resetEvaluation();
+    requestedRecordPositionKeyRef.current = null;
+    setCompletedRecord(null);
     await runOperation("undo", async (client) => {
       const nextSnapshot = await client.undo(
         matchMode === "cpu" ? humanColor ?? undefined : undefined,
@@ -335,6 +390,7 @@ export function useGameSession(
     canUndo,
     confirmPass,
     askCoach,
+    completedRecord,
   };
 }
 

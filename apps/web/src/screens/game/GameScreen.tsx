@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useReducedMotion } from "../../app/providers/ReducedMotionProvider";
 import { isHumanColor, type GameConfig } from "../../domain/game";
+import type { GameRecordV1 } from "../../workers/protocol";
 import { CoachPanel } from "./components/CoachPanel";
 import {
   GameActionDialog,
@@ -24,6 +25,7 @@ interface GameScreenProps {
   evaluationBarVisible: boolean;
   undoEnabled: boolean;
   onExit: () => void;
+  onReview?: (record: GameRecordV1) => void;
 }
 
 export function GameScreen({
@@ -32,6 +34,7 @@ export function GameScreen({
   evaluationBarVisible,
   undoEnabled,
   onExit,
+  onReview,
 }: GameScreenProps) {
   const reducedMotion = useReducedMotion();
   const [pendingAction, setPendingAction] = useState<GameAction | null>(null);
@@ -51,6 +54,7 @@ export function GameScreen({
     canUndo,
     confirmPass,
     askCoach,
+    completedRecord = null,
   } = useGameSession(config, {
     reducedMotion,
     evaluationEnabled: evaluationBarVisible,
@@ -270,6 +274,9 @@ export function GameScreen({
           state={state}
           config={config}
           resultActions={{
+            ...(completedRecord === null || onReview === undefined
+              ? {}
+              : { onReview: () => onReview(completedRecord) }),
             onRestart: restartAndRestoreFocus,
             ...(undoEnabled && canUndo
               ? { onUndo: () => void undo() }

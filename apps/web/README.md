@@ -48,6 +48,17 @@ ask the stronger analysis profile for the best move, a genuinely close second
 candidate when one is comparable, and short factual reasons. Coach controls are
 not shown in local two-player games.
 
+After a natural terminal result, the primary result action opens
+`#/review`. The Worker-owned in-memory record contains every human, CPU, local,
+and pass action with engine-produced before/after snapshots. Review can replay
+the whole game immediately while a separate Worker analyzes completed
+positions in the background. CPU games analyze human moves; local games analyze
+both colors. The screen marks played and recommended squares, explains checked
+facts in short non-judgmental Japanese, and links up to three important
+moments. Passes, forced moves, unavailable comparisons, and per-position
+failures remain replayable. Records are intentionally not persisted across
+reloads in V1.
+
 When enabled, the position-evaluation bar loads the same reviewed default
 artifact used by CPU play in separate requests around presented board states.
 Board setup and legal moves never wait for those optional requests; loading or
@@ -142,8 +153,11 @@ probability.
 The Worker retains the evaluator-owned search session across sequential CPU
 turns in one game, reusing transposition-table, history, and killer state. A
 game reset clears that state together with the board. There is no hard search
-cancellation, threaded WASM, game review UI, dedicated result/settings route,
-or production-strength claim yet.
+cancellation inside a synchronous WASM search, threaded WASM, dedicated result
+route, record persistence, or production-strength claim yet. Review uses a
+separate finite depth-4, 100,000-node, 100-ms profile with exact root solving
+disabled. Each analyzed position receives fresh search state and does not alter
+CPU play or coach sessions; cancellation is cooperative between positions.
 
 ## GitHub Pages deployment
 

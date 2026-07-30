@@ -798,6 +798,10 @@
   color: var(--color-cocoa);
 }
 
+.restartResultButton {
+  margin-bottom: 9px;
+}
+
 .confetti i {
   position: absolute;
   width: 7px;

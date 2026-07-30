@@ -67,6 +67,21 @@
   box-shadow: inset 0 0 0 4px #78b7ff;
 }
 
+.squareMarkerPlayed {
+  z-index: 1;
+  box-shadow: inset 0 0 0 4px #c43d61;
+}
+
+.squareMarkerRecommended {
+  z-index: 1;
+  box-shadow: inset 0 0 0 4px #f0b729;
+}
+
+.squareMarkerBoth {
+  z-index: 1;
+  box-shadow: inset 0 0 0 4px #25835f;
+}
+
 .square:focus-visible {
   z-index: 2;
   outline: 4px solid var(--color-yellow);
@@ -214,6 +229,39 @@
 
 .coachMarkerSecondary {
   background: #438ad4;
+}
+
+.boardMarker {
+  position: absolute;
+  z-index: 3;
+  top: 4%;
+  right: 4%;
+  display: grid;
+  width: 46%;
+  max-width: 27px;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  font-size: clamp(0.52rem, 1.7vw, 0.82rem);
+  font-weight: 950;
+  line-height: 1;
+  box-shadow: 0 2px 0 rgb(54 74 66 / 0.3);
+}
+
+.boardMarkerPlayed {
+  background: #c43d61;
+  color: #fff;
+}
+
+.boardMarkerRecommended {
+  background: #f5bd36;
+  color: #4c3d35;
+}
+
+.boardMarkerBoth {
+  background: #25835f;
+  color: #fff;
 }
 
 @keyframes disc-place {
