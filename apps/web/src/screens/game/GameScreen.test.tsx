@@ -164,9 +164,10 @@ describe("GameScreen coach integration", () => {
     );
   });
 
-  it("offers undo only when the setting is enabled", async () => {
+  it("shows undo only when enabled and always offers resignation", async () => {
     const user = userEvent.setup();
     const undo = vi.fn();
+    const onExit = vi.fn();
     useGameSessionMock.mockReturnValue({
       state: { phase: "ready", snapshot, error: null },
       coachState: { phase: "idle" },
@@ -185,12 +186,17 @@ describe("GameScreen coach integration", () => {
         soundEnabled
         evaluationBarVisible
         undoEnabled
-        onExit={vi.fn()}
+        onExit={onExit}
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "待った" }));
+    await user.click(screen.getByRole("button", { name: "まった" }));
     expect(undo).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "まいった" }));
+    expect(onExit).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole("navigation", { name: "対局メニュー" }).nextElementSibling,
+    ).toContainElement(screen.getByTestId("board"));
 
     rendered.rerender(
       <GameScreen
@@ -198,10 +204,11 @@ describe("GameScreen coach integration", () => {
         soundEnabled
         evaluationBarVisible
         undoEnabled={false}
-        onExit={vi.fn()}
+        onExit={onExit}
       />,
     );
-    expect(screen.queryByRole("button", { name: "待った" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "まった" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "まいった" })).toBeInTheDocument();
   });
 
   it("does not show coach controls when coach mode is off", () => {

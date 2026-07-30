@@ -33,6 +33,9 @@ move's animation or sounds.
 When undo is enabled, local games restore the position before the latest placed
 disc. CPU games restore the position before the human's latest move, discarding
 the following CPU move and intervening passes so play resumes on the human turn.
+The game screen presents undo as a prominent text action directly above the
+board only while that setting is enabled, and always presents a matching
+resignation action that returns to game setup.
 CPU setup also has a coach-mode switch. When enabled, the human can explicitly
 ask the stronger analysis profile for the best move, a genuinely close second
 candidate when one is comparable, and short factual reasons. Coach controls are

@@ -34,6 +34,7 @@ The current app supports:
 * local two-player and human-versus-CPU modes
 * human Black/White selection with automatic CPU turns and acknowledged passes
 * optional undo of the latest local move or latest human move in a CPU game
+* prominent undo and resignation actions above the board, with undo gated by its setting
 * ten CPU levels backed by the shared opponent profile set
 * optional on-demand coach analysis during the human turn in CPU games
 * live absolute-color disc counts and terminal winner display
