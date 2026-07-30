@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -222,7 +222,13 @@ describe("GameScreen coach integration", () => {
 
   it("confirms before restarting a game that has progressed", async () => {
     const user = userEvent.setup();
-    const restart = vi.fn();
+    let finishRestart: (() => void) | undefined;
+    const restart = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRestart = resolve;
+        }),
+    );
     useGameSessionMock.mockReturnValue({
       state: {
         phase: "ready",
@@ -266,6 +272,93 @@ describe("GameScreen coach integration", () => {
     await user.click(restartButton);
     await user.click(screen.getByRole("button", { name: "この対局をやり直す" }));
     expect(restart).toHaveBeenCalledOnce();
+    expect(restartButton).not.toHaveFocus();
+
+    finishRestart?.();
+    await waitFor(() => expect(restartButton).toHaveFocus());
+  });
+
+  it("keeps terminal results behind an open resignation confirmation", async () => {
+    const user = userEvent.setup();
+    useGameSessionMock.mockReturnValue({
+      state: {
+        phase: "working",
+        operation: "cpu",
+        snapshot: {
+          ...snapshot,
+          positionKey: "white:before-terminal-cpu-move",
+          sideToMove: "white",
+          discCounts: { black: 30, white: 33 },
+        },
+        error: null,
+      },
+      coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
+      play: vi.fn(),
+      restart: vi.fn().mockResolvedValue(undefined),
+      undo: vi.fn(),
+      canUndo: true,
+      confirmPass: vi.fn(),
+      askCoach: vi.fn(),
+    });
+
+    const rendered = render(
+      <GameScreen
+        config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "まいった" }));
+    const confirmation = screen.getByRole("alertdialog", {
+      name: "対戦をおわりますか？",
+    });
+    expect(confirmation).toContainElement(document.activeElement as HTMLElement);
+
+    useGameSessionMock.mockReturnValue({
+      state: {
+        phase: "ready",
+        snapshot: {
+          ...snapshot,
+          positionKey: "black:terminal",
+          legalMoves: [],
+          hasLegalMove: false,
+          isTerminal: true,
+          discCounts: { black: 30, white: 34 },
+          result: { black: 30, white: 34, winner: "white" },
+        },
+        error: null,
+      },
+      coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
+      play: vi.fn(),
+      restart: vi.fn().mockResolvedValue(undefined),
+      undo: vi.fn(),
+      canUndo: true,
+      confirmPass: vi.fn(),
+      askCoach: vi.fn(),
+    });
+    rendered.rerender(
+      <GameScreen
+        config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("alertdialog")).toBe(confirmation);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "↻ もう一度" })).not.toBeInTheDocument();
+    expect(confirmation).toContainElement(document.activeElement as HTMLElement);
+
+    await user.click(screen.getByRole("button", { name: "対局を続ける" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "↻ もう一度" })).toHaveFocus();
   });
 
   it("makes the game behind the pass dialog inert and restores move focus", async () => {

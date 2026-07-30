@@ -38,6 +38,7 @@ export function GameScreen({
   const restartButtonRef = useRef<HTMLButtonElement>(null);
   const resignButtonRef = useRef<HTMLButtonElement>(null);
   const confirmationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const mountedRef = useRef(false);
   const gameContentRef = useRef<HTMLDivElement>(null);
   const focusAfterPassRef = useRef(false);
   const {
@@ -79,6 +80,13 @@ export function GameScreen({
       : EMPTY_COACH_CANDIDATES;
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!focusAfterPassRef.current) {
       return;
     }
@@ -105,7 +113,7 @@ export function GameScreen({
       setPendingAction("restart");
     } else {
       confirmationTriggerRef.current = null;
-      void restart();
+      restartAndRestoreFocus();
     }
   }
 
@@ -118,7 +126,9 @@ export function GameScreen({
     const trigger = confirmationTriggerRef.current;
     confirmationTriggerRef.current = null;
     setPendingAction(null);
-    queueMicrotask(() => trigger?.focus());
+    if (!resultVisible) {
+      queueMicrotask(() => trigger?.focus());
+    }
   }
 
   function confirmGameAction() {
@@ -126,10 +136,18 @@ export function GameScreen({
     confirmationTriggerRef.current = null;
     setPendingAction(null);
     if (action === "restart") {
-      void restart();
+      restartAndRestoreFocus();
     } else if (action === "resign") {
       onExit();
     }
+  }
+
+  function restartAndRestoreFocus() {
+    void restart().then(() => {
+      if (mountedRef.current) {
+        restartButtonRef.current?.focus();
+      }
+    });
   }
 
   function handleConfirmPass() {
@@ -245,12 +263,12 @@ export function GameScreen({
         </div>
       </div>
 
-      {resultVisible ? (
+      {resultVisible && !confirmationVisible ? (
         <GameEventOverlay
           state={state}
           config={config}
           resultActions={{
-            onRestart: () => void restart(),
+            onRestart: restartAndRestoreFocus,
             ...(undoEnabled && canUndo
               ? { onUndo: () => void undo() }
               : {}),
