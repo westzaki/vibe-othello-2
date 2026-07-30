@@ -71,12 +71,18 @@ export function EvaluationBar({
           <i className={`${styles.tinyDisc} ${styles.tinyDiscWhite}`} />
         </span>
       </div>
-      {presentation === null ? null : (
-        <details className={styles.evaluationDetails}>
-          <summary>評価の詳細</summary>
-          <span>{presentation.rawDetail}</span>
-        </details>
-      )}
+      <div className={styles.evaluationDetailsSlot}>
+        {presentation === null ? (
+          <span className={styles.evaluationDetailsPlaceholder} aria-hidden="true">
+            評価の詳細
+          </span>
+        ) : (
+          <details className={styles.evaluationDetails}>
+            <summary>評価の詳細</summary>
+            <span>{presentation.rawDetail}</span>
+          </details>
+        )}
+      </div>
     </section>
   );
 }

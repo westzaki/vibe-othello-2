@@ -26,7 +26,14 @@ the result, holds a completed CPU choice briefly before revealing its move,
 overlays transient preparation and CPU-thinking feedback without moving the
 board, keeps a clear in-board pass dialog visible until its OK button is pressed, and
 opens a game-style result overlay with the winner and final disc count when the
-engine reports a terminal position. When the operating system requests reduced motion,
+engine reports a terminal position. The pass dialog makes the rest of the game
+temporarily inert. Restart asks for confirmation after play has begun, and
+resignation always asks for confirmation, so an accidental tap cannot discard the
+active game. Route changes return scroll and keyboard focus to the top of the next
+screen. On short landscape screens, the HUD and board switch to
+a compact side-by-side layout; wide desktop game screens use the same game-like
+HUD/board split so the full board remains visible without horizontal overflow.
+When the operating system requests reduced motion,
 subsequent moves remove the color-change stagger and its gameplay wait together.
 Changing that preference does not restart the active game or replay the current
 move's animation or sounds.
@@ -50,7 +57,9 @@ stages. Different rising and falling thresholds keep small boundary noise from
 moving the bar back and forth. CPU games name the sides as `あなた` and `CPU`,
 and the bar updates only for positions currently presented for a player to act
 or for a terminal result. It omits per-move commentary, keeping its height
-stable across turns. The first four moves stay centered, and display
+stable across turns. The collapsed detail row also reserves its height while the
+first evaluation is loading, so its arrival does not move the controls or board.
+The first four moves stay centered, and display
 sensitivity then increases gradually through 20 occupied squares so uncalibrated
 opening-phase changes do not dominate the UI. The raw engine value is available
 only in the collapsed details and is explicitly labeled uncalibrated. Terminal

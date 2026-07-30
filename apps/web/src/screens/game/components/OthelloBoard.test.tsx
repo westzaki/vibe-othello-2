@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardCell, BoardSnapshot } from "../../../workers/protocol";
-import { COLOR_CHANGE_START_DELAY_MS } from "../model/boardMoveFeedback";
+import {
+  COLOR_CHANGE_DURATION_MS,
+  COLOR_CHANGE_START_DELAY_MS,
+} from "../model/boardMoveFeedback";
 import { OthelloBoard } from "./OthelloBoard";
 
 const audioMocks = vi.hoisted(() => ({
@@ -55,7 +58,7 @@ describe("OthelloBoard move feedback", () => {
       />,
     );
 
-    await user.click(screen.getByRole("gridcell", { name: "d3 置けます" }));
+    await user.click(screen.getByRole("button", { name: "d3 置けます" }));
     expect(audioMocks.primeGameAudio).toHaveBeenCalledOnce();
     expect(onPlay).toHaveBeenCalledWith(19);
 
@@ -335,5 +338,52 @@ describe("OthelloBoard move feedback", () => {
 
     expect(secondAnimation).toBeInTheDocument();
     expect(secondAnimation).not.toBe(firstAnimation);
+  });
+
+  it("returns to static disc markup after move feedback finishes", () => {
+    vi.useFakeTimers();
+    try {
+      const before = snapshot(initialCells(), [19]);
+      const { container, rerender } = render(
+        <OthelloBoard
+          snapshot={before}
+          interactive
+          soundEnabled={false}
+          reducedMotion={false}
+          onPlay={vi.fn()}
+        />,
+      );
+      const afterCells = initialCells();
+      afterCells[19] = "black";
+      afterCells[27] = "black";
+
+      rerender(
+        <OthelloBoard
+          snapshot={snapshot(afterCells)}
+          interactive={false}
+          soundEnabled={false}
+          reducedMotion={false}
+          onPlay={vi.fn()}
+        />,
+      );
+      expect(
+        container.querySelector('[data-disc-animation="color-change"]'),
+      ).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(
+          COLOR_CHANGE_START_DELAY_MS + COLOR_CHANGE_DURATION_MS,
+        );
+      });
+
+      expect(
+        container.querySelector('[data-disc-animation="color-change"]'),
+      ).not.toBeInTheDocument();
+      expect(
+        container.querySelector('[data-disc-animation="placed"]'),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

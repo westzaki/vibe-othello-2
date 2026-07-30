@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 
 import { primeGameAudio } from "../../../audio/gameAudio";
 import type { BoardCell, BoardSnapshot } from "../../../workers/protocol";
@@ -24,7 +24,7 @@ interface OthelloBoardProps {
   onPlay: (squareIndex: number) => void;
 }
 
-export function OthelloBoard({
+export const OthelloBoard = memo(function OthelloBoard({
   snapshot,
   interactive,
   soundEnabled,
@@ -43,7 +43,7 @@ export function OthelloBoard({
 
   return (
     <div className={styles.frame}>
-      <div className={styles.board} role="grid" aria-label="オセロ盤">
+      <div className={styles.board} role="group" aria-label="オセロ盤">
         {DISPLAY_SQUARES.map((squareIndex) => (
           <BoardSquare
             key={squareIndex}
@@ -61,7 +61,7 @@ export function OthelloBoard({
       </div>
     </div>
   );
-}
+});
 
 interface BoardSquareProps {
   cell: BoardCell;
@@ -102,7 +102,7 @@ function BoardSquare({
             : ""
       }`}
       type="button"
-      role="gridcell"
+      data-playable={playable ? "true" : undefined}
       aria-label={`${coordinate} ${playable ? "置けます" : cellLabel}${coachLabel}`}
       disabled={!playable}
       onClick={() => {

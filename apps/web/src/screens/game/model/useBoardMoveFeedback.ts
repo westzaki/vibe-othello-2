@@ -4,6 +4,7 @@ import { playMoveFeedbackSounds } from "../../../audio/gameAudio";
 import type { BoardSnapshot } from "../../../workers/protocol";
 import {
   collapseBoardMoveFeedbackDelays,
+  COLOR_CHANGE_DURATION_MS,
   createBoardMoveFeedback,
   type BoardMoveFeedback,
 } from "./boardMoveFeedback";
@@ -11,6 +12,7 @@ import {
 interface ActiveMoveFeedback {
   snapshot: BoardSnapshot;
   feedback: BoardMoveFeedback;
+  durationMs: number;
 }
 
 export function useBoardMoveFeedback(
@@ -41,10 +43,17 @@ export function useBoardMoveFeedback(
       nextFeedback !== null && reducedMotionRef.current
         ? collapseBoardMoveFeedbackDelays(nextFeedback)
         : nextFeedback;
+    const lastColorChange = visualFeedback?.colorChanges.at(-1);
     setActive(
       visualFeedback === null
         ? null
-        : { snapshot, feedback: visualFeedback },
+        : {
+            snapshot,
+            feedback: visualFeedback,
+            durationMs: reducedMotionRef.current
+              ? 0
+              : (lastColorChange?.delayMs ?? 0) + COLOR_CHANGE_DURATION_MS,
+          },
     );
   }, [snapshot]);
 
@@ -61,6 +70,17 @@ export function useBoardMoveFeedback(
       active.feedback.colorChanges.map((disc) => disc.delayMs),
     );
   }, [active, soundEnabled]);
+
+  useEffect(() => {
+    if (active === null) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setActive((current) => (current === active ? null : current));
+    }, active.durationMs);
+    return () => window.clearTimeout(timeout);
+  }, [active]);
 
   return feedback;
 }

@@ -1,7 +1,8 @@
 .shell {
   position: relative;
   min-height: 100vh;
-  overflow: hidden;
+  min-height: 100svh;
+  overflow-x: clip;
   background:
     radial-gradient(circle at 50% -10%, rgb(255 255 255 / 0.9), transparent 42%),
     var(--color-cream);

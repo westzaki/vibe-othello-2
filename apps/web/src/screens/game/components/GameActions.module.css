@@ -105,3 +105,31 @@
     font-size: 0.59rem;
   }
 }
+
+@media (orientation: landscape) and (max-height: 620px) {
+  .actions {
+    gap: 8px;
+    margin-bottom: 0;
+  }
+
+  .actionButton {
+    min-height: 58px;
+    gap: 7px;
+    border-width: 2px;
+    border-radius: 15px;
+    padding: 7px 9px;
+  }
+
+  .icon {
+    width: 31px;
+    font-size: 1rem;
+  }
+
+  .copy strong {
+    font-size: 0.9rem;
+  }
+
+  .copy small {
+    display: none;
+  }
+}
