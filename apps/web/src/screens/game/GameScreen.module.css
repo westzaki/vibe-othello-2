@@ -785,6 +785,11 @@
   color: #fff;
 }
 
+.primaryResultButton:disabled {
+  cursor: progress;
+  opacity: 0.62;
+}
+
 .undoResultButton {
   margin-bottom: 9px;
   border: 2px solid var(--color-mint-dark);

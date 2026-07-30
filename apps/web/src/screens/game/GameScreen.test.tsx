@@ -87,9 +87,10 @@ beforeEach(() => {
 });
 
 describe("GameScreen coach integration", () => {
-  it("makes post-game review the focused primary result action", async () => {
+  it("prepares review without stealing focus when the completed record arrives", async () => {
     const user = userEvent.setup();
     const onReview = vi.fn();
+    const onExit = vi.fn();
     const terminalSnapshot: BoardSnapshot = {
       ...snapshot,
       positionKey: "black:terminal-review",
@@ -108,7 +109,7 @@ describe("GameScreen coach integration", () => {
       finalResult: terminalSnapshot.result,
       completed: true,
     };
-    useGameSessionMock.mockReturnValue({
+    const baseSession = {
       state: { phase: "ready", snapshot: terminalSnapshot, error: null },
       coachState: { phase: "idle" },
       evaluationState: { phase: "idle" },
@@ -118,22 +119,51 @@ describe("GameScreen coach integration", () => {
       canUndo: false,
       confirmPass: vi.fn(),
       askCoach: vi.fn(),
-      completedRecord,
+    };
+    useGameSessionMock.mockReturnValue({
+      ...baseSession,
+      completedRecord: null,
     });
 
-    render(
+    const rendered = render(
       <GameScreen
         config={{ mode: "twoPlayers" }}
         soundEnabled
         evaluationBarVisible
         undoEnabled
-        onExit={vi.fn()}
+        onExit={onExit}
+        onReview={onReview}
+      />,
+    );
+
+    const preparing = screen.getByRole("button", {
+      name: "ふりかえりを準備中",
+    });
+    expect(preparing).toBeDisabled();
+    expect(screen.getByRole("button", { name: "↻ もう一度" })).toHaveFocus();
+
+    const exit = screen.getByRole("button", { name: "対戦設定" });
+    exit.focus();
+    expect(exit).toHaveFocus();
+
+    useGameSessionMock.mockReturnValue({
+      ...baseSession,
+      completedRecord,
+    });
+    rendered.rerender(
+      <GameScreen
+        config={{ mode: "twoPlayers" }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={onExit}
         onReview={onReview}
       />,
     );
 
     const review = screen.getByRole("button", { name: "対局をふりかえる" });
-    expect(review).toHaveFocus();
+    expect(review).toBeEnabled();
+    expect(exit).toHaveFocus();
     await user.click(review);
     expect(onReview).toHaveBeenCalledWith(completedRecord);
   });

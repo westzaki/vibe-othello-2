@@ -6,6 +6,7 @@ import { passNotice, resultTitleForConfig } from "../model/gamePresentation";
 import type { GameSessionState } from "../model/gameSessionReducer";
 
 interface ResultActions {
+  reviewAvailable?: boolean;
   onReview?: () => void;
   onRestart: () => void;
   onUndo?: () => void;
@@ -58,6 +59,8 @@ export function GameEventOverlay({
   if (state.phase !== "ready" || result === null || resultActions === undefined) {
     return null;
   }
+  const reviewReady = resultActions.onReview !== undefined;
+  const showReview = reviewReady || resultActions.reviewAvailable === true;
 
   return (
     <div className={styles.resultBackdrop}>
@@ -89,24 +92,25 @@ export function GameEventOverlay({
           <ResultScore color="white" score={result.white} winner={result.winner} />
         </div>
 
-        {resultActions.onReview ? (
+        {showReview ? (
           <button
             className={styles.primaryResultButton}
             type="button"
-            autoFocus
+            autoFocus={reviewReady}
+            disabled={!reviewReady}
             onClick={resultActions.onReview}
           >
-            対局をふりかえる
+            {reviewReady ? "対局をふりかえる" : "ふりかえりを準備中"}
           </button>
         ) : null}
         <button
           className={
-            resultActions.onReview
+            showReview
               ? `${styles.secondaryResultButton} ${styles.restartResultButton}`
               : styles.primaryResultButton
           }
           type="button"
-          autoFocus={resultActions.onReview === undefined}
+          autoFocus={!reviewReady}
           onClick={resultActions.onRestart}
         >
           ↻ もう一度

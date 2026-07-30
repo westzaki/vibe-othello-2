@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -174,6 +174,34 @@ describe("App routing", () => {
       await screen.findByRole("heading", { name: "対局のふりかえり" }),
     ).toBeInTheDocument();
     expect(window.location.hash).toBe("#/review");
+    expect(screen.getByTestId("review-config")).toHaveTextContent(
+      JSON.stringify({
+        mode: "cpu",
+        humanColor: "white",
+        difficulty: 10,
+        coachEnabled: true,
+      }),
+    );
+
+    act(() => {
+      window.history.back();
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Vibe Othello" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "対戦画面" }),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      window.history.forward();
+    });
+    await waitFor(() => {
+      expect(window.location.hash).toBe("#/review");
+    });
+    expect(
+      await screen.findByRole("heading", { name: "対局のふりかえり" }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("review-config")).toHaveTextContent(
       JSON.stringify({
         mode: "cpu",

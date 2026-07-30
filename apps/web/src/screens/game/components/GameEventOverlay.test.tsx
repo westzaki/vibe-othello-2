@@ -97,6 +97,53 @@ describe("GameEventOverlay", () => {
     expect(onReview).toHaveBeenCalledOnce();
   });
 
+  it("keeps focus in place when the completed record makes review available", async () => {
+    const user = userEvent.setup();
+    const onReview = vi.fn();
+    const onRestart = vi.fn();
+    const onExit = vi.fn();
+    const rendered = render(
+      <GameEventOverlay
+        config={{ mode: "twoPlayers" }}
+        state={{ phase: "ready", snapshot: terminalSnapshot(), error: null }}
+        resultActions={{
+          reviewAvailable: true,
+          onRestart,
+          onExit,
+        }}
+      />,
+    );
+
+    const preparing = screen.getByRole("button", {
+      name: "ふりかえりを準備中",
+    });
+    const restart = screen.getByRole("button", { name: "↻ もう一度" });
+    expect(preparing).toBeDisabled();
+    expect(restart).toHaveFocus();
+
+    await user.tab();
+    const exit = screen.getByRole("button", { name: "対戦設定" });
+    expect(exit).toHaveFocus();
+
+    rendered.rerender(
+      <GameEventOverlay
+        config={{ mode: "twoPlayers" }}
+        state={{ phase: "ready", snapshot: terminalSnapshot(), error: null }}
+        resultActions={{
+          reviewAvailable: true,
+          onReview,
+          onRestart,
+          onExit,
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "対局をふりかえる" }),
+    ).toBeEnabled();
+    expect(exit).toHaveFocus();
+  });
+
   it("does not cover a terminal error with the result dialog", () => {
     render(
       <GameEventOverlay

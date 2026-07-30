@@ -180,7 +180,11 @@ Worker fails or is disposed.
 The React app uses a hash router for the opening, game, settings, and review
 screens. The game-flow provider owns the configuration and completed in-memory
 record that cross route boundaries. A direct review URL without a completed
-record returns to opening. The
+record returns to opening. Entering review replaces the completed game history
+entry, so browser Back never remounts a new game and Forward can return to the
+same in-memory record. A game route reached while a completed record is still
+owned redirects back to review; only the explicit replay action starts a new
+game and clears that record. The
 game screen's `useGameSession` hook owns Worker lifecycle and game UI state,
 and composes the dedicated progression, coach, and position-evaluation hooks.
 `usePositionEvaluation.ts` owns position-evaluation loading and failure state,
@@ -195,8 +199,12 @@ keys. Screen components render serializable
 `BoardSnapshot` and summary objects only. They do not import the Emscripten
 module, inspect pointers, interpret C structs, or calculate engine rule state.
 
-The result dialog makes review its primary, initially focused action. Review
-creates a new Worker after the game Worker is disposed, can replay every
+The result dialog reserves its primary review control from its first render.
+It stays disabled with preparation copy until the completed record arrives.
+When review is ready on the first render it receives initial focus; otherwise
+the restart action receives initial focus and later record delivery does not
+move focus away from an action the user already selected. Review creates a new
+Worker after the game Worker is disposed, can replay every
 recorded before/after snapshot before analysis finishes, and polls partial
 status while remaining interactive. The shared memoized board accepts
 purpose-specific played/recommended markers. Review explicitly disables move

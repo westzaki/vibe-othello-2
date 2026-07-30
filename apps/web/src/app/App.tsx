@@ -1,5 +1,12 @@
 import { useEffect } from "react";
-import { HashRouter, Navigate, Route, Routes, useNavigate } from "react-router";
+import {
+  HashRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router";
 
 import { primeGameAudio } from "../audio/gameAudio";
 import type { GameConfig } from "../domain/game";
@@ -74,16 +81,35 @@ function SettingsRoute() {
 }
 
 function GameRoute() {
+  const location = useLocation();
   const navigate = useNavigate();
-  const { activeConfig, clearReview, leaveGame, openReview } = useGameFlow();
+  const {
+    activeConfig,
+    completedRecord,
+    leaveGame,
+    openReview,
+    startGame,
+  } = useGameFlow();
   const { soundEnabled } = useSoundSettings();
   const { evaluationBarVisible } = useEvaluationBarSettings();
   const { undoEnabled } = useUndoSettings();
 
-  useEffect(() => {
-    clearReview();
-  }, [clearReview]);
+  const replayRequested =
+    (
+      location.state as {
+        replayRequested?: unknown;
+      } | null
+    )?.replayRequested === true;
 
+  useEffect(() => {
+    if (replayRequested && completedRecord !== null) {
+      startGame(completedRecord.config);
+    }
+  }, [completedRecord, replayRequested, startGame]);
+
+  if (completedRecord !== null && !replayRequested) {
+    return <Navigate to="/review" replace />;
+  }
   if (activeConfig === null) {
     return <Navigate to="/" replace />;
   }
@@ -102,7 +128,7 @@ function GameRoute() {
       onExit={handleExit}
       onReview={(record) => {
         openReview(record);
-        void navigate("/review");
+        void navigate("/review", { replace: true });
       }}
     />
   );
@@ -120,7 +146,10 @@ function ReviewRoute() {
     <ReviewScreen
       record={completedRecord}
       onPlayAgain={() => {
-        void navigate("/game");
+        void navigate("/game", {
+          replace: true,
+          state: { replayRequested: true },
+        });
       }}
       onBackToSettings={() => {
         leaveGame();

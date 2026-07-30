@@ -274,6 +274,7 @@ export function GameScreen({
           state={state}
           config={config}
           resultActions={{
+            reviewAvailable: onReview !== undefined,
             ...(completedRecord === null || onReview === undefined
               ? {}
               : { onReview: () => onReview(completedRecord) }),

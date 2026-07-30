@@ -21,7 +21,6 @@ interface GameFlowContextValue {
   setSetupDraft: (draft: GameSetupDraft) => void;
   startGame: (config: GameConfig) => void;
   openReview: (record: GameRecordV1) => void;
-  clearReview: () => void;
   leaveGame: () => void;
 }
 
@@ -42,9 +41,6 @@ export function GameFlowProvider({ children }: PropsWithChildren) {
     setActiveConfig(record.config);
     setCompletedRecord(record);
   }, []);
-  const clearReview = useCallback(() => {
-    setCompletedRecord(null);
-  }, []);
   const leaveGame = useCallback(() => {
     setActiveConfig(null);
     setCompletedRecord(null);
@@ -57,12 +53,10 @@ export function GameFlowProvider({ children }: PropsWithChildren) {
       setSetupDraft,
       startGame,
       openReview,
-      clearReview,
       leaveGame,
     }),
     [
       activeConfig,
-      clearReview,
       completedRecord,
       leaveGame,
       openReview,
