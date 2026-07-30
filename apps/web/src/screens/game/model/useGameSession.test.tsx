@@ -13,6 +13,7 @@ import type {
 import { stubReducedMotion } from "../../../test/matchMedia";
 import type {
   BoardSnapshot,
+  GameRecordV1,
   PositionEvaluation,
 } from "../../../workers/protocol";
 import { boardMoveFeedbackDurationMs } from "./boardMoveFeedback";
@@ -50,6 +51,33 @@ function evaluation(
       snapshotValue.discCounts.black + snapshotValue.discCounts.white,
     value,
     kind: "heuristic",
+  };
+}
+
+function completedRecord(
+  recordId: string,
+  config: { mode: "twoPlayers" },
+  beforeSnapshot: BoardSnapshot,
+  afterSnapshot: BoardSnapshot,
+  squareIndex: number,
+): GameRecordV1 {
+  return {
+    version: 1,
+    recordId,
+    config,
+    initialSnapshot: beforeSnapshot,
+    actions: [
+      {
+        ply: 1,
+        actor: "localBlack",
+        color: "black",
+        action: { kind: "move", squareIndex },
+        beforeSnapshot,
+        afterSnapshot,
+      },
+    ],
+    finalResult: afterSnapshot.result,
+    completed: true,
   };
 }
 
@@ -108,6 +136,162 @@ describe("useGameSession", () => {
     await waitFor(() => expect(result.current.completedRecord).toEqual(record));
     expect(client.init).toHaveBeenCalledWith(config);
     expect(client.getGameRecord).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a completed record that arrives after restarting and accepts only the new game", async () => {
+    const config = { mode: "twoPlayers" } as const;
+    const initialA = snapshot("black", [19]);
+    const initialB = snapshot("black", [20]);
+    const terminalA: BoardSnapshot = {
+      ...snapshot("white", []),
+      positionKey: "white:terminal-a",
+      isTerminal: true,
+      discCounts: { black: 40, white: 24 },
+      result: { black: 40, white: 24, winner: "black" },
+    };
+    const terminalB: BoardSnapshot = {
+      ...snapshot("white", []),
+      positionKey: terminalA.positionKey,
+      isTerminal: true,
+      discCounts: terminalA.discCounts,
+      result: terminalA.result,
+    };
+    const recordA = completedRecord(
+      "record-a",
+      config,
+      initialA,
+      terminalA,
+      19,
+    );
+    const recordB = completedRecord(
+      "record-b",
+      config,
+      initialB,
+      terminalB,
+      20,
+    );
+    let resolveRecordA!: (record: GameRecordV1) => void;
+    let resolveRecordB!: (record: GameRecordV1) => void;
+    const getGameRecord = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<GameRecordV1>((resolve) => {
+            resolveRecordA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<GameRecordV1>((resolve) => {
+            resolveRecordB = resolve;
+          }),
+      );
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initialA),
+      reset: vi.fn().mockResolvedValue(initialB),
+      applyMove: vi
+        .fn()
+        .mockResolvedValueOnce(terminalA)
+        .mockResolvedValueOnce(terminalB),
+      applyPass: vi.fn(),
+      undo: vi.fn(),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(),
+      getGameRecord,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(config, { createClient, reducedMotion: true }),
+    );
+
+    await waitFor(() => expect(result.current.state.snapshot).toBe(initialA));
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() => expect(getGameRecord).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await result.current.restart();
+    });
+    expect(result.current.state.snapshot).toBe(initialB);
+    await act(async () => {
+      await result.current.play(20);
+    });
+    await waitFor(() => expect(getGameRecord).toHaveBeenCalledTimes(2));
+    expect(terminalB.positionKey).toBe(terminalA.positionKey);
+
+    await act(async () => {
+      resolveRecordA(recordA);
+      await Promise.resolve();
+    });
+    expect(result.current.completedRecord).toBeNull();
+
+    await act(async () => {
+      resolveRecordB(recordB);
+      await Promise.resolve();
+    });
+    expect(result.current.completedRecord).toEqual(recordB);
+  });
+
+  it("ignores a completed record that arrives after undo", async () => {
+    const config = { mode: "twoPlayers" } as const;
+    const initial = snapshot("black", [19]);
+    const terminal: BoardSnapshot = {
+      ...snapshot("white", []),
+      positionKey: "white:terminal-before-undo",
+      isTerminal: true,
+      discCounts: { black: 40, white: 24 },
+      result: { black: 40, white: 24, winner: "black" },
+    };
+    const staleRecord = completedRecord(
+      "record-before-undo",
+      config,
+      initial,
+      terminal,
+      19,
+    );
+    let resolveRecord!: (record: GameRecordV1) => void;
+    const getGameRecord = vi.fn(
+      () =>
+        new Promise<GameRecordV1>((resolve) => {
+          resolveRecord = resolve;
+        }),
+    );
+    const client: GameEngineClient = {
+      init: vi.fn().mockResolvedValue(initial),
+      reset: vi.fn(),
+      applyMove: vi.fn().mockResolvedValue(terminal),
+      applyPass: vi.fn(),
+      undo: vi.fn().mockResolvedValue(initial),
+      cpuMove: vi.fn(),
+      analyzeCoach: vi.fn(),
+      evaluatePosition: vi.fn(),
+      getGameRecord,
+      dispose: vi.fn(),
+    };
+    const createClient = () => client;
+
+    const { result } = renderHook(() =>
+      useGameSession(config, { createClient, reducedMotion: true }),
+    );
+
+    await waitFor(() => expect(result.current.state.snapshot).toBe(initial));
+    await act(async () => {
+      await result.current.play(19);
+    });
+    await waitFor(() => expect(getGameRecord).toHaveBeenCalledOnce());
+
+    await act(async () => {
+      await result.current.undo();
+      resolveRecord(staleRecord);
+      await Promise.resolve();
+    });
+
+    expect(result.current.state.snapshot).toBe(initial);
+    expect(result.current.completedRecord).toBeNull();
   });
 
   it("automatically lets CPU play Black when the human selected White", async () => {

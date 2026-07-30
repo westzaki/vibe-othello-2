@@ -51,6 +51,7 @@ export function useGameSession(
   const lifecycleIdRef = useRef(0);
   const operationInFlightRef = useRef(false);
   const undoableMoveCountRef = useRef(0);
+  const recordRequestIdRef = useRef(0);
   const requestedRecordPositionKeyRef = useRef<string | null>(null);
   const pendingPassConfirmationRef = useRef<
     ((confirmed: boolean) => void) | null
@@ -155,6 +156,7 @@ export function useGameSession(
     operationInFlightRef.current = true;
     cancelPendingPassConfirmation();
     undoableMoveCountRef.current = 0;
+    recordRequestIdRef.current += 1;
     requestedRecordPositionKeyRef.current = null;
     setCanUndo(false);
     setCompletedRecord(null);
@@ -213,20 +215,29 @@ export function useGameSession(
     }
 
     const lifecycleId = lifecycleIdRef.current;
-    requestedRecordPositionKeyRef.current = snapshot.positionKey;
+    const requestPositionKey = snapshot.positionKey;
+    const requestId = recordRequestIdRef.current + 1;
+    recordRequestIdRef.current = requestId;
+    requestedRecordPositionKeyRef.current = requestPositionKey;
     void client.getGameRecord().then(
       (record) => {
         if (
           isCurrentLifecycle(lifecycleId) &&
+          recordRequestIdRef.current === requestId &&
+          requestedRecordPositionKeyRef.current === requestPositionKey &&
           record.finalResult !== null &&
           record.actions.at(-1)?.afterSnapshot.positionKey ===
-            snapshot.positionKey
+            requestPositionKey
         ) {
           setCompletedRecord(record);
         }
       },
       () => {
-        if (isCurrentLifecycle(lifecycleId)) {
+        if (
+          isCurrentLifecycle(lifecycleId) &&
+          recordRequestIdRef.current === requestId &&
+          requestedRecordPositionKeyRef.current === requestPositionKey
+        ) {
           requestedRecordPositionKeyRef.current = null;
         }
       },
@@ -319,6 +330,7 @@ export function useGameSession(
 
   const restart = useCallback(async () => {
     resetCoach();
+    recordRequestIdRef.current += 1;
     requestedRecordPositionKeyRef.current = null;
     setCompletedRecord(null);
     await runOperation("reset", async (client) => {
@@ -340,6 +352,7 @@ export function useGameSession(
 
     resetCoach();
     resetEvaluation();
+    recordRequestIdRef.current += 1;
     requestedRecordPositionKeyRef.current = null;
     setCompletedRecord(null);
     await runOperation("undo", async (client) => {

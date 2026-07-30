@@ -203,8 +203,10 @@ The result dialog reserves its primary review control from its first render.
 It stays disabled with preparation copy until the completed record arrives.
 When review is ready on the first render it receives initial focus; otherwise
 the restart action receives initial focus and later record delivery does not
-move focus away from an action the user already selected. Review creates a new
-Worker after the game Worker is disposed, can replay every
+move focus away from an action the user already selected. Completed-record
+delivery is also bound to the terminal position that requested it, so a late
+response after undo or restart cannot restore an obsolete review. Review
+creates a new Worker after the game Worker is disposed, can replay every
 recorded before/after snapshot before analysis finishes, and polls partial
 status while remaining interactive. The shared memoized board accepts
 purpose-specific played/recommended markers. Review explicitly disables move
