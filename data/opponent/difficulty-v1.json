@@ -183,7 +183,7 @@
         "max_depth": 5,
         "max_nodes": 0,
         "max_time_ms": 150,
-        "exact_endgame_empties": 0,
+        "exact_endgame_empties": 13,
         "best_move_probability_permille": 1000,
         "candidate_rank_limit": 1,
         "candidate_percent_permille": 1000,

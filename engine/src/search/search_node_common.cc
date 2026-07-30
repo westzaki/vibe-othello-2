@@ -125,6 +125,12 @@ bool search_horizon_reaches_internal_exact_endgame(board_core::Position position
   return static_cast<int>(empty_count(position)) <= horizon_empties;
 }
 
+bool should_use_midgame_killer_ordering(board_core::Position position, Depth depth,
+                                        ResolvedSearchOptions options) noexcept {
+  return options.ordering.use_killers &&
+         !search_horizon_reaches_internal_exact_endgame(position, depth, options);
+}
+
 SearchNodeResult SearchNodeResult::completed(SearchValue value, bool selective) noexcept {
   SearchNodeResult result;
   result.status_ = SearchNodeStatus::complete;
@@ -289,7 +295,8 @@ MoveOrderingHints build_midgame_ordering_hints(const SearchContext& context,
                                depth >= kMidgameMobilityOrderingMinDepth,
   };
 
-  if (context.ordering_state != nullptr && context.options.ordering.use_killers) {
+  if (context.ordering_state != nullptr &&
+      should_use_midgame_killer_ordering(context.position_state.position, depth, context.options)) {
     hints.killer_moves = context.ordering_state->killer_moves[ply];
   }
   if (context.ordering_state != nullptr && context.options.ordering.use_history) {
@@ -424,7 +431,8 @@ void update_midgame_ordering_on_beta_cutoff(SearchContext* context, board_core::
         history_score > kHistoryScoreLimit - bonus ? kHistoryScoreLimit : history_score + bonus;
   }
 
-  if (context->options.ordering.use_killers) {
+  if (should_use_midgame_killer_ordering(context->position_state.position, depth,
+                                         context->options)) {
     std::array<board_core::Move, 2>& killers = context->ordering_state->killer_moves[ply];
     if (killers[0] != move) {
       killers[1] = killers[0];

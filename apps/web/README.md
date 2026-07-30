@@ -120,9 +120,10 @@ analysis and 150 ms safety limit. Level 1 always promotes an available corner;
 when it makes a non-best choice, it orders the eligible alternatives by how
 many discs they flip immediately. As the level rises, corner and flip-count
 preference fall while search-best probability rises. Level 10 ignores both
-human-style preferences and always selects the bounded search's best move. This
-continuous interpolation avoids conspicuous beginner mistakes and adjacent
-search-depth or policy cliffs. The separate coach analysis profile is not
+human-style preferences, always selects the bounded search's best move, and
+from thirteen empty squares attempts a best-only exact-score root solve after
+saving the completed depth-five result as a same-budget fallback. Lower levels
+keep exact root solving disabled. The separate coach analysis profile is not
 exposed as a play level.
 Its result is adapted from a reusable position-analysis contract that preserves
 a stable position key, side-to-move perspective, score kind, bound, and

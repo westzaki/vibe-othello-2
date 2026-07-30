@@ -41,7 +41,8 @@ ExactEndgameTtProbe probe_endgame_tt_entry(const TTEntry& entry, TTEntryKind kin
 }
 
 ExactEndgameTtProbe probe_endgame_tt(EndgameContext* context, TTEntryKind kind,
-                                     Depth remaining_empties, Score alpha, Score beta) {
+                                     board_core::Bitboard legal_moves, Depth remaining_empties,
+                                     Score alpha, Score beta) {
   if (!should_use_endgame_tt(*context, remaining_empties)) {
     return {};
   }
@@ -52,8 +53,8 @@ ExactEndgameTtProbe probe_endgame_tt(EndgameContext* context, TTEntryKind kind,
     return {};
   }
 
-  ExactEndgameTtProbe probe = probe_endgame_tt_entry(
-      *entry, kind, legal_moves(&context->position_state), remaining_empties, alpha, beta);
+  ExactEndgameTtProbe probe =
+      probe_endgame_tt_entry(*entry, kind, legal_moves, remaining_empties, alpha, beta);
   if (probe.cutoff_score.has_value()) {
     ++context->stats.tt_cutoffs;
   }
@@ -62,6 +63,7 @@ ExactEndgameTtProbe probe_endgame_tt(EndgameContext* context, TTEntryKind kind,
 
 std::optional<board_core::Move> probe_endgame_root_tt_best_move(EndgameContext* context,
                                                                 TTEntryKind kind,
+                                                                board_core::Bitboard legal_moves,
                                                                 Depth remaining_empties,
                                                                 Score alpha, Score beta) {
   if (!should_use_endgame_tt(*context, remaining_empties)) {
@@ -74,8 +76,7 @@ std::optional<board_core::Move> probe_endgame_root_tt_best_move(EndgameContext* 
     return std::nullopt;
   }
 
-  return probe_endgame_tt_entry(*entry, kind, legal_moves(&context->position_state),
-                                remaining_empties, alpha, beta)
+  return probe_endgame_tt_entry(*entry, kind, legal_moves, remaining_empties, alpha, beta)
       .best_move;
 }
 
@@ -102,15 +103,31 @@ ExactEndgameTtProbe exact_endgame_score_tt_probe(const TTEntry& entry,
                                                  board_core::Position position,
                                                  Depth remaining_empties, Score alpha,
                                                  Score beta) noexcept {
-  return probe_endgame_tt_entry(entry, TTEntryKind::exact_endgame_score,
-                                board_core::legal_moves(position), remaining_empties, alpha, beta);
+  return exact_endgame_score_tt_probe(entry, board_core::legal_moves(position), remaining_empties,
+                                      alpha, beta);
+}
+
+ExactEndgameTtProbe exact_endgame_score_tt_probe(const TTEntry& entry,
+                                                 board_core::Bitboard legal_moves,
+                                                 Depth remaining_empties, Score alpha,
+                                                 Score beta) noexcept {
+  return probe_endgame_tt_entry(entry, TTEntryKind::exact_endgame_score, legal_moves,
+                                remaining_empties, alpha, beta);
 }
 
 ExactEndgameTtProbe exact_endgame_wld_tt_probe(const TTEntry& entry, board_core::Position position,
                                                Depth remaining_empties, Score alpha,
                                                Score beta) noexcept {
-  return probe_endgame_tt_entry(entry, TTEntryKind::exact_endgame_wld,
-                                board_core::legal_moves(position), remaining_empties, alpha, beta);
+  return exact_endgame_wld_tt_probe(entry, board_core::legal_moves(position), remaining_empties,
+                                    alpha, beta);
+}
+
+ExactEndgameTtProbe exact_endgame_wld_tt_probe(const TTEntry& entry,
+                                               board_core::Bitboard legal_moves,
+                                               Depth remaining_empties, Score alpha,
+                                               Score beta) noexcept {
+  return probe_endgame_tt_entry(entry, TTEntryKind::exact_endgame_wld, legal_moves,
+                                remaining_empties, alpha, beta);
 }
 
 std::optional<Score> exact_endgame_score_tt_cutoff_score(const TTEntry& entry,
@@ -131,28 +148,31 @@ std::optional<Score> exact_endgame_score_tt_cutoff_score(const TTEntry& entry,
   return std::nullopt;
 }
 
-ExactEndgameTtProbe probe_exact_score_endgame_tt(EndgameContext* context, Depth remaining_empties,
-                                                 Score alpha, Score beta) {
-  return probe_endgame_tt(context, TTEntryKind::exact_endgame_score, remaining_empties, alpha,
-                          beta);
+ExactEndgameTtProbe probe_exact_score_endgame_tt(EndgameContext* context,
+                                                 board_core::Bitboard legal_moves,
+                                                 Depth remaining_empties, Score alpha, Score beta) {
+  return probe_endgame_tt(context, TTEntryKind::exact_endgame_score, legal_moves, remaining_empties,
+                          alpha, beta);
 }
 
-ExactEndgameTtProbe probe_wld_endgame_tt(EndgameContext* context, Depth remaining_empties,
-                                         Score alpha, Score beta) {
-  return probe_endgame_tt(context, TTEntryKind::exact_endgame_wld, remaining_empties, alpha, beta);
+ExactEndgameTtProbe probe_wld_endgame_tt(EndgameContext* context, board_core::Bitboard legal_moves,
+                                         Depth remaining_empties, Score alpha, Score beta) {
+  return probe_endgame_tt(context, TTEntryKind::exact_endgame_wld, legal_moves, remaining_empties,
+                          alpha, beta);
 }
 
-std::optional<board_core::Move>
-probe_exact_score_endgame_root_tt_best_move(EndgameContext* context, Depth remaining_empties) {
-  return probe_endgame_root_tt_best_move(context, TTEntryKind::exact_endgame_score,
+std::optional<board_core::Move> probe_exact_score_endgame_root_tt_best_move(
+    EndgameContext* context, board_core::Bitboard legal_moves, Depth remaining_empties) {
+  return probe_endgame_root_tt_best_move(context, TTEntryKind::exact_endgame_score, legal_moves,
                                          remaining_empties, ExactScoreEndgamePolicy::kInitialAlpha,
                                          ExactScoreEndgamePolicy::kInitialBeta);
 }
 
-std::optional<board_core::Move> probe_wld_endgame_root_tt_best_move(EndgameContext* context,
-                                                                    Depth remaining_empties) {
-  return probe_endgame_root_tt_best_move(context, TTEntryKind::exact_endgame_wld, remaining_empties,
-                                         WldEndgamePolicy::kInitialAlpha,
+std::optional<board_core::Move>
+probe_wld_endgame_root_tt_best_move(EndgameContext* context, board_core::Bitboard legal_moves,
+                                    Depth remaining_empties) {
+  return probe_endgame_root_tt_best_move(context, TTEntryKind::exact_endgame_wld, legal_moves,
+                                         remaining_empties, WldEndgamePolicy::kInitialAlpha,
                                          WldEndgamePolicy::kInitialBeta);
 }
 

@@ -116,10 +116,11 @@ analyze_root(search::SearchSession& session, board_core::Position position,
 // Convenience composition for CPU turns. It resolves the deterministic policy
 // plan, runs root analysis with only the reporting strength that plan requires,
 // and applies selection. When the result is known to be rank one before search,
-// bounded sibling reports are used when neither exact endgame nor a reachable
-// selective ProbCut depth requires exact root reports. random_key is
-// caller-owned so browser, native Arena, and tests can reproduce the same
-// choice.
+// bounded sibling reports, or best-only exact-root reporting, are used when a
+// reachable selective ProbCut depth does not require exact reports for every
+// root move. Best-only exact root search retains the completed bounded search
+// as a fallback and shares its total limits. random_key is caller-owned so
+// browser, native Arena, and tests can reproduce the same choice.
 [[nodiscard]] MoveResult choose_move(search::SearchSession& session, board_core::Position position,
                                      const search::Evaluator& evaluator, const Config& config,
                                      std::uint64_t random_key,

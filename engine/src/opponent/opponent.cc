@@ -14,6 +14,7 @@ namespace vibe_othello::opponent {
 namespace {
 
 inline constexpr std::uint8_t kProductionInternalExactEndgameEmpties = 8;
+inline constexpr search::Depth kProductionRootExactFallbackDepth = 5;
 
 class SplitMix64 {
 public:
@@ -316,8 +317,12 @@ RootAnalysisResult run_root_analysis(search::SearchSession& session, board_core:
   const search::ResolvedProbCutConfigurationV1 probcut_configuration =
       search::resolve_probcut_configuration(options.probcut_options);
   const bool probcut_may_run = probcut_may_run_below_root(config.limits, probcut_configuration);
-  if (reporting == RootReportingMode::best_move && !root_exact_endgame && !probcut_may_run) {
+  if (reporting == RootReportingMode::best_move && !probcut_may_run) {
     options.reporting.multi_pv = 1;
+    if (root_exact_endgame) {
+      options.endgame.root_exact_fallback_depth =
+          std::min(config.limits.max_depth, kProductionRootExactFallbackDepth);
+    }
   }
   output.probcut_enabled = probcut_configuration.enabled();
   output.search = search::search_iterative(session, position, evaluator, config.limits, options);

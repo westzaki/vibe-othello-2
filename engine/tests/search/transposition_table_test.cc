@@ -451,6 +451,30 @@ TEST_CASE("exact endgame score TT probe returns only compatible legal best move 
   REQUIRE_FALSE(probe.best_move.has_value());
 }
 
+TEST_CASE("exact endgame TT probe accepts a precomputed legal move mask", "[search][tt]") {
+  const board_core::Position position = board_core::initial_position();
+  const board_core::Move best_move = select_legal_move(position, 0);
+  const TTEntry entry{
+      .key = board_core::hash_position(position),
+      .depth = Depth{4},
+      .score = Score{3},
+      .best_move = best_move,
+      .bound = BoundType::exact,
+      .kind = TTEntryKind::exact_endgame_score,
+      .has_best_move = true,
+  };
+
+  const ExactEndgameTtProbe legal_probe = exact_endgame_score_tt_probe(
+      entry, board_core::bit(best_move.square), Depth{4}, Score{-5}, Score{5});
+  REQUIRE(legal_probe.best_move == best_move);
+  REQUIRE(legal_probe.cutoff_score == Score{3});
+
+  const ExactEndgameTtProbe filtered_probe =
+      exact_endgame_score_tt_probe(entry, board_core::Bitboard{0}, Depth{4}, Score{-5}, Score{5});
+  REQUIRE_FALSE(filtered_probe.best_move.has_value());
+  REQUIRE(filtered_probe.cutoff_score == Score{3});
+}
+
 TEST_CASE("exact endgame WLD TT probe respects kind depth bounds and legal hints", "[search][tt]") {
   const board_core::Position position = board_core::initial_position();
   const board_core::Move legal_best_move = select_legal_move(position, 0);
