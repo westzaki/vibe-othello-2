@@ -1,11 +1,11 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useMemo,
-  useState,
 } from "react";
 import type { PropsWithChildren } from "react";
+
+import { useStoredBooleanSetting } from "./useStoredBooleanSetting";
 
 export const EVALUATION_BAR_SETTING_STORAGE_KEY =
   "vibe-othello.evaluation-bar-visible";
@@ -19,13 +19,10 @@ const EvaluationBarSettingsContext =
   createContext<EvaluationBarSettingsContextValue | null>(null);
 
 export function EvaluationBarSettingsProvider({ children }: PropsWithChildren) {
-  const [evaluationBarVisible, setEvaluationBarVisibleState] = useState(
-    readStoredEvaluationBarSetting,
-  );
-  const setEvaluationBarVisible = useCallback((visible: boolean) => {
-    setEvaluationBarVisibleState(visible);
-    storeEvaluationBarSetting(visible);
-  }, []);
+  const [evaluationBarVisible, setEvaluationBarVisible] =
+    useStoredBooleanSetting(
+      EVALUATION_BAR_SETTING_STORAGE_KEY,
+    );
   const value = useMemo(
     () => ({ evaluationBarVisible, setEvaluationBarVisible }),
     [evaluationBarVisible, setEvaluationBarVisible],
@@ -46,29 +43,4 @@ export function useEvaluationBarSettings(): EvaluationBarSettingsContextValue {
     );
   }
   return context;
-}
-
-function readStoredEvaluationBarSetting(): boolean {
-  if (typeof window === "undefined") {
-    return true;
-  }
-
-  try {
-    return (
-      window.localStorage.getItem(EVALUATION_BAR_SETTING_STORAGE_KEY) !== "off"
-    );
-  } catch {
-    return true;
-  }
-}
-
-function storeEvaluationBarSetting(visible: boolean): void {
-  try {
-    window.localStorage.setItem(
-      EVALUATION_BAR_SETTING_STORAGE_KEY,
-      visible ? "on" : "off",
-    );
-  } catch {
-    // Storage can be unavailable in privacy modes. Keep the in-memory setting working.
-  }
 }

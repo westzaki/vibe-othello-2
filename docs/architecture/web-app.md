@@ -105,13 +105,14 @@ own the live engine session, queue requests, or interpret board commands.
 The `EngineRuntime` class in `engineWorkerRuntime.ts` owns the serialized
 mutation queue, concurrent position-evaluation dispatch, live `WasmCore`,
 current position, undo history, loaded default evaluator, per-game random seed,
-difficulty profile lookup, and command dispatch. It dynamically imports the generated
-Emscripten module using Vite's `BASE_URL`, fetches evaluation assets from the
-same base, converts C/WASM results into serializable domain snapshots, and
-validates a searched move against the pre-move legal mask before applying it.
-The runtime has no `postMessage` or Worker-global dependency, so reset, queue
-recovery, undo, seed/ply reset, and artifact-load failure behavior are directly
-testable with injected loaders and a seed source.
+difficulty profile lookup, and command dispatch. The internal
+`runtimeAssets.ts` module dynamically imports the generated Emscripten module
+using Vite's `BASE_URL` and fetches the default evaluation pointer, manifest,
+and weights from the same base. The runtime converts C/WASM results into
+serializable domain snapshots and validates a searched move against the
+pre-move legal mask before applying it. It has no `postMessage` or Worker-global
+dependency, so reset, queue recovery, undo, seed/ply reset, and artifact-load
+failure behavior are directly testable with injected loaders and a seed source.
 
 Undo history stores pre-action engine positions and game-ply values. A local
 undo restores the position before the latest placed disc and removes later
@@ -155,8 +156,10 @@ Worker fails or is disposed.
 
 The React app uses a hash router for the opening and game screens. A small game
 flow provider owns only the configuration that crosses the route boundary. The
-game screen's `useGameSession` hook owns Worker lifecycle plus game and
-evaluation UI state, and composes the dedicated progression and coach hooks.
+game screen's `useGameSession` hook owns Worker lifecycle and game UI state,
+and composes the dedicated progression, coach, and position-evaluation hooks.
+`usePositionEvaluation.ts` owns position-evaluation loading and failure state,
+position-key freshness checks, and the last visible stage used for hysteresis.
 The React-independent `gameTurnOrchestrator.ts` owns the
 automatic pass/CPU turn scheduler, explicit pass-confirmation wait, CPU reveal
 delay, move-feedback wait, and
@@ -273,12 +276,12 @@ hysteresis prevent raw score noise inside or near a stage boundary from moving
 the meter. CPU games render the same fixed-color value from the human
 perspective as `あなた` or `CPU`.
 
-The hook retains only the last visible stage for hysteresis. It requests an
-evaluation after the session returns to `ready` for a currently presented human
-or local-player turn, and for terminal positions. It does not evaluate the
-hidden human-move position before CPU search, because the UI no longer compares
-adjacent evaluations or renders a move comment, keeping the bar height stable
-across turns. The raw heuristic value is
+The `usePositionEvaluation` hook retains only the last visible stage for
+hysteresis. It requests an evaluation after the session returns to `ready` for
+a currently presented human or local-player turn, and for terminal positions.
+It does not evaluate the hidden human-move position before CPU search, because
+the UI no longer compares adjacent evaluations or renders a move comment,
+keeping the bar height stable across turns. The raw heuristic value is
 available only in collapsed details and is labeled black-perspective and
 uncalibrated. Exact results map a Black win to the full Black side of the bar, a
 White win to the full White side, and a draw to the midpoint; final disc
@@ -308,9 +311,10 @@ When CPU play, coach analysis, or the position bar needs evaluation, the Worker:
 Board commands stay on the serialized mutation queue and return snapshots
 without loading the artifact. The separate `evaluatePosition` command captures
 the current immutable position before awaiting artifact loading and runs outside
-that queue, so a pending 9.7 MB weights fetch cannot block local moves. The React
-hook tracks evaluation loading/failure independently from game state and ignores
-stale position keys. When the bar is disabled, no evaluation request is sent.
+that queue, so a pending 9.7 MB weights fetch cannot block local moves. The
+`usePositionEvaluation` hook tracks evaluation loading/failure independently
+from game state and ignores stale position keys. When the bar is disabled, no
+evaluation request is sent.
 CPU search and coach analysis still load the artifact because their requested
 behavior depends on it.
 
