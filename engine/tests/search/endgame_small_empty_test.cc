@@ -54,6 +54,38 @@ SearchResult solve_with_policy(board_core::Position position, SmallEndgamePolicy
       use_endgame_tt ? &tt : nullptr, policy);
 }
 
+SearchResult solve_wld_with_policy(board_core::Position position, SmallEndgamePolicy policy,
+                                   bool use_endgame_tt,
+                                   SearchLimits limits = SearchLimits{.max_depth = Depth{0}}) {
+  TranspositionTable tt;
+  return solve_wld_endgame_with_small_endgame_policy(
+      position, limits,
+      SearchOptions{
+          .ordering = MoveOrderingOptions{.use_endgame_parity_ordering = true},
+          .endgame =
+              EndgameSearchOptions{
+                  .use_endgame_tt = use_endgame_tt,
+                  .stability_mode = EndgameStabilityMode::off,
+              },
+          .mode = SearchMode::win_loss_draw,
+      },
+      use_endgame_tt ? &tt : nullptr, policy);
+}
+
+Score wld_from_exact_score(Score score) noexcept {
+  if (score > 0) {
+    return kWldWinScore;
+  }
+  if (score < 0) {
+    return kWldLossScore;
+  }
+  return kWldDrawScore;
+}
+
+void require_wld_score(Score score) {
+  REQUIRE((score == kWldLossScore || score == kWldDrawScore || score == kWldWinScore));
+}
+
 board_core::Move select_legal_move(board_core::Position position, std::size_t choice) {
   const board_core::Bitboard legal_moves = board_core::legal_moves(position);
   if (legal_moves == 0) {
@@ -157,6 +189,103 @@ void require_exact_result(board_core::Position position, const SearchResult& res
     REQUIRE(root_move.pv.moves[0] == root_move.move);
     require_replayable_pv(position, root_move.pv);
   }
+}
+
+void require_wld_result(board_core::Position position, const SearchResult& result) {
+  REQUIRE_FALSE(result.stopped);
+  REQUIRE(result.exact);
+  REQUIRE(result.score_kind == ScoreKind::win_loss_draw);
+  REQUIRE(result.bound == BoundType::exact);
+  REQUIRE(result.nodes == result.stats.nodes);
+  REQUIRE(result.stats.endgame_nodes == result.stats.nodes);
+  REQUIRE(result.stats.eval_calls == 0);
+  REQUIRE(result.stats.leaf_nodes == 0);
+  require_wld_score(result.score);
+  require_replayable_pv(position, result.pv);
+
+  for (const RootMoveInfo& root_move : result.root_moves) {
+    require_wld_score(root_move.score);
+    REQUIRE(root_move.score_kind == ScoreKind::win_loss_draw);
+    REQUIRE(root_move.bound == BoundType::exact);
+    REQUIRE(root_move.exact);
+    REQUIRE_FALSE(root_move.selective);
+    REQUIRE(root_move.pv.size > 0);
+    REQUIRE(root_move.pv.moves[0] == root_move.move);
+    require_replayable_pv(position, root_move.pv);
+  }
+}
+
+void require_wld_small_empty_path_matches_generic_and_exact(board_core::Position position,
+                                                            bool use_endgame_tt) {
+  const SearchResult specialized =
+      solve_wld_with_policy(position, SmallEndgamePolicy::enabled, use_endgame_tt);
+  const SearchResult generic =
+      solve_wld_with_policy(position, SmallEndgamePolicy::generic_only, use_endgame_tt);
+  const SearchResult exact =
+      solve_with_policy(position, SmallEndgamePolicy::enabled, use_endgame_tt, true);
+
+  require_wld_result(position, specialized);
+  require_wld_result(position, generic);
+  require_exact_result(position, exact);
+  REQUIRE(specialized.score == generic.score);
+  REQUIRE(specialized.score == wld_from_exact_score(exact.score));
+  REQUIRE(specialized.completed_depth == generic.completed_depth);
+  REQUIRE(specialized.best_move == generic.best_move);
+  REQUIRE(specialized.root_moves.size() == generic.root_moves.size());
+  REQUIRE(specialized.root_moves.size() == exact.root_moves.size());
+
+  for (const RootMoveInfo& specialized_root_move : specialized.root_moves) {
+    const RootMoveInfo& generic_root_move = root_info_for_move(generic, specialized_root_move.move);
+    const RootMoveInfo& exact_root_move = root_info_for_move(exact, specialized_root_move.move);
+    REQUIRE(specialized_root_move.score == generic_root_move.score);
+    REQUIRE(specialized_root_move.score == wld_from_exact_score(exact_root_move.score));
+    REQUIRE(specialized_root_move.bound == generic_root_move.bound);
+    REQUIRE(specialized_root_move.exact == generic_root_move.exact);
+    REQUIRE(specialized_root_move.selective == generic_root_move.selective);
+  }
+}
+
+struct WldNodeRun {
+  Score score = 0;
+  Line pv{};
+  SearchStats stats{};
+  std::optional<TTEntry> wld_tt_entry;
+  std::optional<TTEntry> exact_tt_entry;
+};
+
+WldNodeRun run_wld_node_with_window(board_core::Position position, Score alpha, Score beta,
+                                    SmallEndgamePolicy small_endgame_policy) {
+  TranspositionTable tt;
+  SearchLimitState limit_state = initialize_limit_state(SearchLimits{});
+  EndgameContext context{
+      .position_state = make_search_position(position),
+      .options = normalize_search_options(SearchOptions{
+          .ordering = MoveOrderingOptions{.use_endgame_parity_ordering = true},
+          .endgame =
+              EndgameSearchOptions{
+                  .use_endgame_tt = true,
+                  .stability_mode = EndgameStabilityMode::off,
+              },
+          .mode = SearchMode::win_loss_draw,
+      }),
+      .transposition_table = &tt,
+      .limit_state = &limit_state,
+  };
+  const std::uint8_t empties = empty_count(position);
+  const SearchNodeResult result =
+      wld_search_with_policy(&context, alpha, beta, empties, Ply{0}, small_endgame_policy);
+  REQUIRE(result.is_complete());
+
+  SearchStats probe_stats{};
+  return WldNodeRun{
+      .score = result.value().score,
+      .pv = context.stack[0].pv,
+      .stats = context.stats,
+      .wld_tt_entry =
+          tt.probe(context.position_state.key, TTEntryKind::exact_endgame_wld, &probe_stats),
+      .exact_tt_entry =
+          tt.probe(context.position_state.key, TTEntryKind::exact_endgame_score, &probe_stats),
+  };
 }
 
 void require_small_empty_path_matches_generic(board_core::Position position) {
@@ -362,6 +491,107 @@ TEST_CASE("small-empty exact path preserves TT and parity independent scores",
     REQUIRE(with_tt.best_move == baseline.best_move);
     REQUIRE(with_parity.best_move == baseline.best_move);
   }
+}
+
+TEST_CASE("small-empty WLD path matches generic WLD and exact signs through eight empties",
+          "[search][endgame][small_empty][wld][differential]") {
+  for (const bool use_endgame_tt : {false, true}) {
+    require_wld_small_empty_path_matches_generic_and_exact(
+        parse_position_or_fail(
+            "BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/WWWWWWWW/WWWWWWWW/WWWWWWWW b"),
+        use_endgame_tt);
+    require_wld_small_empty_path_matches_generic_and_exact(
+        parse_position_or_fail(
+            "BBBBBBW./BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB b"),
+        use_endgame_tt);
+    require_wld_small_empty_path_matches_generic_and_exact(
+        parse_position_or_fail(
+            "BBBBBWB./BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB b"),
+        use_endgame_tt);
+    for (std::uint8_t empties = 2; empties <= 8; ++empties) {
+      require_wld_small_empty_path_matches_generic_and_exact(
+          test_support::generated_endgame_position(empties), use_endgame_tt);
+    }
+    require_wld_small_empty_path_matches_generic_and_exact(generated_forced_pass_position(6),
+                                                           use_endgame_tt);
+  }
+}
+
+TEST_CASE("small-empty WLD path reduces terminal recursion",
+          "[search][endgame][small_empty][wld][last_flip]") {
+  const board_core::Position position = test_support::generated_endgame_position(8);
+  const SearchResult specialized =
+      solve_wld_with_policy(position, SmallEndgamePolicy::enabled, false);
+  const SearchResult generic =
+      solve_wld_with_policy(position, SmallEndgamePolicy::generic_only, false);
+
+  REQUIRE(specialized.score == generic.score);
+  REQUIRE(specialized.stats.endgame_last_flip_solved > 0);
+  REQUIRE(generic.stats.endgame_last_flip_solved == 0);
+  REQUIRE(specialized.nodes < generic.nodes);
+}
+
+TEST_CASE("small-empty WLD path preserves WLD TT kind and alpha-beta bounds",
+          "[search][endgame][small_empty][wld][tt][bounds]") {
+  const board_core::Position position = generated_multi_move_position(6);
+  const SearchResult exact = solve_with_policy(position, SmallEndgamePolicy::enabled);
+  const Score expected_wld = wld_from_exact_score(exact.score);
+
+  const WldNodeRun specialized_full =
+      run_wld_node_with_window(position, kWldAlpha, kWldBeta, SmallEndgamePolicy::enabled);
+  const WldNodeRun generic_full =
+      run_wld_node_with_window(position, kWldAlpha, kWldBeta, SmallEndgamePolicy::generic_only);
+  REQUIRE(specialized_full.score == expected_wld);
+  REQUIRE(specialized_full.score == generic_full.score);
+  REQUIRE(specialized_full.wld_tt_entry.has_value());
+  REQUIRE_FALSE(specialized_full.exact_tt_entry.has_value());
+  REQUIRE(specialized_full.wld_tt_entry->kind == TTEntryKind::exact_endgame_wld);
+  REQUIRE(specialized_full.wld_tt_entry->score == expected_wld);
+  REQUIRE(specialized_full.wld_tt_entry->bound == BoundType::exact);
+  require_replayable_pv(position, specialized_full.pv);
+  require_replayable_pv(position, generic_full.pv);
+
+  const WldNodeRun specialized_lower = run_wld_node_with_window(
+      position, static_cast<Score>(expected_wld - 1), expected_wld, SmallEndgamePolicy::enabled);
+  const WldNodeRun generic_lower =
+      run_wld_node_with_window(position, static_cast<Score>(expected_wld - 1), expected_wld,
+                               SmallEndgamePolicy::generic_only);
+  REQUIRE(specialized_lower.score == generic_lower.score);
+  REQUIRE(specialized_lower.wld_tt_entry.has_value());
+  REQUIRE_FALSE(specialized_lower.exact_tt_entry.has_value());
+  REQUIRE(specialized_lower.wld_tt_entry->bound == BoundType::lower);
+  require_wld_score(specialized_lower.wld_tt_entry->score);
+  require_replayable_pv(position, specialized_lower.pv);
+
+  const WldNodeRun specialized_upper = run_wld_node_with_window(
+      position, expected_wld, static_cast<Score>(expected_wld + 1), SmallEndgamePolicy::enabled);
+  const WldNodeRun generic_upper =
+      run_wld_node_with_window(position, expected_wld, static_cast<Score>(expected_wld + 1),
+                               SmallEndgamePolicy::generic_only);
+  REQUIRE(specialized_upper.score == generic_upper.score);
+  REQUIRE(specialized_upper.wld_tt_entry.has_value());
+  REQUIRE_FALSE(specialized_upper.exact_tt_entry.has_value());
+  REQUIRE(specialized_upper.wld_tt_entry->bound == BoundType::upper);
+  require_wld_score(specialized_upper.wld_tt_entry->score);
+  require_replayable_pv(position, specialized_upper.pv);
+}
+
+TEST_CASE("small-empty WLD path respects pre-search node limits",
+          "[search][endgame][small_empty][wld][limits]") {
+  const board_core::Position position = test_support::generated_endgame_position(8);
+  const SearchLimits limits{.max_nodes = 1};
+  const SearchResult specialized =
+      solve_wld_with_policy(position, SmallEndgamePolicy::enabled, false, limits);
+  const SearchResult generic =
+      solve_wld_with_policy(position, SmallEndgamePolicy::generic_only, false, limits);
+
+  REQUIRE(specialized.stopped);
+  REQUIRE_FALSE(specialized.exact);
+  REQUIRE(specialized.score_kind == ScoreKind::unavailable);
+  REQUIRE(specialized.nodes == 1);
+  REQUIRE(specialized.nodes == generic.nodes);
+  REQUIRE(specialized.score_kind == generic.score_kind);
+  REQUIRE(specialized.bound == generic.bound);
 }
 
 TEST_CASE("small-empty exact path keeps root tie-break deterministic",

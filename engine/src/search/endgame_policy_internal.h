@@ -25,7 +25,7 @@ struct ExactScoreEndgamePolicy {
   static constexpr Score kInitialBeta = kScoreWin;
   static constexpr Score kWorstScore = kScoreLoss;
   static constexpr ScoreKind kScoreKind = ScoreKind::exact_disc_diff;
-  static constexpr bool kUsesSmallEmpty = true;
+  static constexpr bool kScoreDomainIsExact = true;
   static constexpr bool kUseInitialAlphaBeforeBestOnlyMove = false;
 
   static Score terminal_score(board_core::Position position) noexcept {
@@ -38,7 +38,7 @@ struct WldEndgamePolicy {
   static constexpr Score kInitialBeta = kWldBeta;
   static constexpr Score kWorstScore = kWldLossScore;
   static constexpr ScoreKind kScoreKind = ScoreKind::win_loss_draw;
-  static constexpr bool kUsesSmallEmpty = false;
+  static constexpr bool kScoreDomainIsExact = false;
   static constexpr bool kUseInitialAlphaBeforeBestOnlyMove = true;
 
   static Score terminal_score(board_core::Position position) noexcept {
@@ -60,6 +60,11 @@ SearchResult solve_exact_endgame(board_core::Position position, SearchLimits lim
 SearchResult solve_wld_endgame(board_core::Position position, SearchLimits limits,
                                SearchOptions options, TranspositionTable* tt,
                                SearchLimitState* limit_state = nullptr);
+SearchResult solve_wld_endgame_with_small_endgame_policy(board_core::Position position,
+                                                         SearchLimits limits, SearchOptions options,
+                                                         TranspositionTable* tt,
+                                                         SmallEndgamePolicy small_endgame_policy,
+                                                         SearchLimitState* limit_state = nullptr);
 SearchResult solve_exact_endgame_with_small_endgame_policy(board_core::Position position,
                                                            SearchLimits limits,
                                                            SearchOptions options,
@@ -67,14 +72,19 @@ SearchResult solve_exact_endgame_with_small_endgame_policy(board_core::Position 
                                                            SmallEndgamePolicy small_endgame_policy,
                                                            SearchLimitState* limit_state = nullptr);
 SearchNodeResult exact_score_terminal(EndgameContext* context, std::uint8_t empties);
+SearchNodeResult wld_terminal(EndgameContext* context, std::uint8_t empties);
 SearchNodeResult search_exact_score_endgame_child(EndgameContext* context, board_core::Move move,
                                                   Score alpha, Score beta, std::uint8_t empties,
                                                   Ply ply, SmallEndgamePolicy small_endgame_policy);
 SearchNodeResult search_wld_endgame_child(EndgameContext* context, board_core::Move move,
-                                          Score alpha, Score beta, std::uint8_t empties, Ply ply);
+                                          Score alpha, Score beta, std::uint8_t empties, Ply ply,
+                                          SmallEndgamePolicy small_endgame_policy);
 SearchNodeResult exact_score_search_with_policy(EndgameContext* context, Score alpha, Score beta,
                                                 std::uint8_t empties, Ply ply,
                                                 SmallEndgamePolicy small_endgame_policy);
+SearchNodeResult wld_search_with_policy(EndgameContext* context, Score alpha, Score beta,
+                                        std::uint8_t empties, Ply ply,
+                                        SmallEndgamePolicy small_endgame_policy);
 
 MoveList small_empty_move_list(board_core::Position position) noexcept;
 board_core::Move first_legal_move(board_core::Bitboard legal_moves) noexcept;
@@ -87,5 +97,9 @@ std::optional<SearchNodeResult>
 try_exact_score_small_empty(EndgameContext* context, Score alpha, Score beta, std::uint8_t empties,
                             Ply ply, SmallEndgamePolicy small_endgame_policy, Score original_alpha,
                             Score original_beta);
+std::optional<SearchNodeResult> try_wld_small_empty(EndgameContext* context, Score alpha,
+                                                    Score beta, std::uint8_t empties, Ply ply,
+                                                    SmallEndgamePolicy small_endgame_policy,
+                                                    Score original_alpha, Score original_beta);
 
 } // namespace vibe_othello::search::internal

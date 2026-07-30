@@ -24,8 +24,9 @@ Exact endgame is a production submodule of `engine/src/search/`. It provides:
 * generic negamax/alpha-beta recursion using board-core move deltas and
   incremental hashes
 * disableable exact-score PVS above the specialized small-empty boundary
-* exact-score specializations through eight empty squares, including direct
-  one-empty flip counting and precomputed move deltas through four empties
+* exact-score and WLD specializations through eight empty squares, including
+  direct one-empty flip counting and precomputed move deltas through four
+  empties
 * ordering-only empty-region parity hints and a cheap odd/even region branch
   partition for five-to-eight-empty search
 * conservative stable-disc lower/upper bounds before move generation, with
@@ -43,11 +44,11 @@ data.
 ## Current Limitations
 
 Native and WASM exact-handoff thresholds are caller or preset policy; there is
-no universally tuned engine default. WLD uses the generic recursion rather
-than the exact-score small-empty specializations, and exact-score requests do
-not run a WLD proof first. Exact endgame uses PVS only above the specialized
-eight-empty boundary, and parity regions only order branches rather than prune
-them.
+no universally tuned engine default. WLD shares the specialized small-empty
+kernels through eight empties but uses generic recursion above that boundary,
+and exact-score requests do not run a WLD proof first. Exact endgame uses PVS
+only above the specialized eight-empty boundary, and parity regions only order
+branches rather than prune them.
 `reporting.multi_pv > 1` still means all-root reporting rather than top N.
 Endgame search is single-threaded, and time/node cancellation remains
 cooperative.
@@ -626,8 +627,8 @@ Do not mix the two meanings silently.
 
 ## Specialized Small-Empty Routines
 
-Specialized zero-to-eight-empty exact-score routines are implemented as speed
-optimizations. WLD remains on the generic path. The implemented tiers are:
+Specialized zero-to-eight-empty routines are implemented as speed optimizations
+for both exact-score and WLD solving. The implemented tiers are:
 
 1. zero empty squares
 2. one empty square
@@ -636,7 +637,10 @@ optimizations. WLD remains on the generic path. The implemented tiers are:
 5. four empty squares
 6. five through eight empty squares
 
-They must preserve exact-score semantics.
+They must preserve the requested score domain. Exact-score search keeps final
+disc differences. WLD converts a directly computed terminal margin immediately
+to loss, draw, or win, then keeps recursion, alpha-beta bounds, and stored TT
+scores in the WLD domain. The two modes continue to use distinct TT entry kinds.
 
 They must handle pass exactly.
 
@@ -735,8 +739,9 @@ score strictly between alpha and beta is re-searched with the full window.
 `endgame.use_endgame_pvs` defaults enabled and can be disabled to run the plain
 alpha-beta reference path. Re-searches increment `stats.pvs_researches`.
 Through eight empties the exact solver uses its specialized path without scout
-overhead. WLD continues to use the generic recursion with its narrow score
-range and ignores this option.
+overhead. WLD uses the shared specialized path through eight empties, continues
+to use narrow-score generic recursion above that boundary, and ignores this
+option.
 
 Endgame PVS must match alpha-beta exact scores, remain independently
 benchmarkable, and never call heuristic evaluation. It is an optimization, not

@@ -311,12 +311,11 @@ RootAnalysisResult run_root_analysis(search::SearchSession& session, board_core:
   }
 
   search::SearchOptions options = search_options_for_config(config, runtime_identity);
-  const bool root_exact_endgame = uses_root_exact_endgame(position, options);
   apply_root_position_policy(position, &options);
   const search::ResolvedProbCutConfigurationV1 probcut_configuration =
       search::resolve_probcut_configuration(options.probcut_options);
   const bool probcut_may_run = probcut_may_run_below_root(config.limits, probcut_configuration);
-  if (reporting == RootReportingMode::best_move && !root_exact_endgame && !probcut_may_run) {
+  if (reporting == RootReportingMode::best_move && !probcut_may_run) {
     options.reporting.multi_pv = 1;
   }
   output.probcut_enabled = probcut_configuration.enabled();

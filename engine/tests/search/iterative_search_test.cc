@@ -402,6 +402,96 @@ TEST_CASE("midgame heuristic phase uses the internal exact threshold cap",
                                                                   Depth{10}, resolved));
 }
 
+TEST_CASE("killer ordering stops at the internal exact handoff boundary",
+          "[search][iterative][killer][endgame]") {
+  const board_core::Position position = parse_position_or_fail(
+      "WWWWWB../.WWWBW../BBWBBW../BWWBB.W./BWBBBWW./BWBBB.W./.WWWWB../BW.WWWWW b");
+  const board_core::Move move = select_legal_move(position, 0);
+  const internal::ResolvedSearchOptions resolved = internal::normalize_search_options(SearchOptions{
+      .ordering = MoveOrderingOptions{.use_killers = true},
+      .endgame =
+          EndgameSearchOptions{
+              .exact_endgame = true,
+              .endgame_exact_empties = 8,
+          },
+  });
+
+  REQUIRE(internal::should_use_midgame_killer_ordering(position, Depth{7}, resolved));
+  REQUIRE_FALSE(internal::should_use_midgame_killer_ordering(position, Depth{8}, resolved));
+
+  DiscDifferenceEvaluator evaluator;
+  internal::MidgameOrderingState hint_state;
+  hint_state.killer_moves[0][0] = move;
+  internal::SearchContext hint_context{
+      .position_state = internal::make_search_position(position),
+      .evaluator = evaluator,
+      .options = resolved,
+      .ordering_state = &hint_state,
+  };
+  hint_context.stack[0].legal_moves = board_core::legal_moves(position);
+
+  const internal::MoveOrderingHints before_handoff = internal::build_midgame_ordering_hints(
+      hint_context, std::nullopt, std::nullopt, Depth{7}, Ply{0});
+  const internal::MoveOrderingHints at_handoff = internal::build_midgame_ordering_hints(
+      hint_context, std::nullopt, std::nullopt, Depth{8}, Ply{0});
+  REQUIRE(before_handoff.killer_moves[0] == move);
+  REQUIRE(at_handoff.killer_moves[0] == board_core::make_pass());
+
+  internal::MidgameOrderingState update_state;
+  internal::SearchContext update_context{
+      .position_state = internal::make_search_position(position),
+      .evaluator = evaluator,
+      .options = resolved,
+      .ordering_state = &update_state,
+  };
+  internal::update_midgame_ordering_on_beta_cutoff(&update_context, move, Depth{8}, Ply{0});
+  REQUIRE(update_state.killer_moves[0][0] == board_core::make_pass());
+  internal::update_midgame_ordering_on_beta_cutoff(&update_context, move, Depth{7}, Ply{0});
+  REQUIRE(update_state.killer_moves[0][0] == move);
+}
+
+TEST_CASE("killer handoff gate preserves the fixed-depth decision",
+          "[search][iterative][killer][endgame]") {
+  const board_core::Position position = parse_position_or_fail(
+      "WWWWWB../.WWWBW../BBWBBW../BWWBB.W./BWBBBWW./BWBBB.W./.WWWWB../BW.WWWWW b");
+  SearchOptions without_killers{
+      .midgame =
+          MidgameSearchOptions{
+              .use_pvs = true,
+              .use_midgame_tt = true,
+          },
+      .ordering =
+          MoveOrderingOptions{
+              .use_tt_best_move_ordering = true,
+              .use_history = true,
+              .use_midgame_mobility_ordering = true,
+          },
+      .endgame =
+          EndgameSearchOptions{
+              .exact_endgame = true,
+              .use_endgame_tt = true,
+              .endgame_exact_empties = 8,
+          },
+      .reporting = SearchReportingOptions{.multi_pv = 1},
+  };
+  SearchOptions with_killers = without_killers;
+  with_killers.ordering.use_killers = true;
+  SearchSession without_session;
+  SearchSession with_session;
+  DiscDifferenceEvaluator without_evaluator;
+  DiscDifferenceEvaluator with_evaluator;
+
+  const SearchResult without =
+      search_fixed_depth(without_session, position, without_evaluator, Depth{8}, without_killers);
+  const SearchResult with =
+      search_fixed_depth(with_session, position, with_evaluator, Depth{8}, with_killers);
+
+  require_same_final_result(with, without);
+  require_root_move_scores_match(with, without);
+  REQUIRE(with.stats == without.stats);
+  REQUIRE(with.nodes == without.nodes);
+}
+
 TEST_CASE("root aspiration stops at the exact handoff boundary",
           "[search][iterative][aspiration][endgame]") {
   const board_core::Position position = parse_position_or_fail(

@@ -332,13 +332,13 @@ difficulty Arena reads the same file. The Worker passes the selected profile's
 engine configuration to WASM; it does not maintain a second switch statement
 for levels.
 
-All playable levels currently request the `normal` preset with:
+All playable levels request the `normal` preset with:
 
 ```text
 max depth: 5
 max nodes: 0
 max time: 150 ms safety bound
-exact-score root solve: disabled
+exact-score root solve: disabled for levels 1-9; 13 empties for level 10
 ```
 
 The engine analyzes every legal root move and sorts the completed candidates by
@@ -348,9 +348,9 @@ falls from 1,000 to 0 permille, and the chance of ranking non-best candidates by
 immediate flips falls from 1,000 to 0 permille. When neither preference changes
 the choice, non-best candidates use descending triangular weights by search
 rank. Level 1 is therefore corner-first and greedily values visible captures;
-level 10 always uses search rank one. A fresh game seed plus ply makes
-probabilistic choices varied across games and reproducible within native
-measurements.
+level 10 always uses search rank one and switches to a best-only exact-score
+root solve from thirteen empties. A fresh game seed plus ply makes probabilistic
+choices varied across games and reproducible within native measurements.
 
 The separate `analysis_profiles.coach` entry has a wider 500,000-node/1500 ms
 hard search. It powers an explicit coach-button request and is not available as
@@ -366,12 +366,13 @@ killer ordering, depth-gated internal mobility ordering, and parity ordering.
 They can select the fail-closed production Multi-ProbCut profile only for the
 exact reviewed evaluator, artifact, weights checksum, score scale,
 trained-phase mask, fallback-additive phase boundary, move-search mode, and
-matching 8-empty internal handoff identity. The Web's wider 14-empty root
-policy is position-aware: roots above 14 empties retain production MPC, while
-roots at or below 14 empties clear it before direct exact solving and report
-`probcutEnabled = false`. `normal` and `hard` currently differ through
-caller-supplied limits rather than algorithm flags. `easy`, the legacy search
-API, and identity mismatch keep Multi-ProbCut disabled.
+matching 8-empty internal handoff identity. The level-10 13-empty and coach
+14-empty root policies are position-aware: roots above their configured
+threshold retain production MPC, while roots at or below it clear MPC before
+direct exact solving and report `probcutEnabled = false`. `normal` and `hard`
+currently differ through caller-supplied limits rather than algorithm flags.
+`easy`, the legacy search API, and identity mismatch keep Multi-ProbCut
+disabled.
 
 Limits remain independent from presets. The ABI requires a node or time limit when
 exact root search is enabled because exact root solving ignores `max_depth`.

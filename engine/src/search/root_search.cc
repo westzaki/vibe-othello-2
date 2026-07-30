@@ -430,7 +430,10 @@ SearchResult search_fixed_depth_with_hint(board_core::Position position, const E
     }
   }
   root_hints.use_opponent_mobility = true;
-  if (context.ordering_state != nullptr && context.options.ordering.use_killers) {
+  if (!should_use_midgame_killer_ordering(context.position_state.position, completed_depth,
+                                          context.options)) {
+    root_hints.killer_moves = {board_core::make_pass(), board_core::make_pass()};
+  } else if (context.ordering_state != nullptr) {
     root_hints.killer_moves = context.ordering_state->killer_moves[0];
   }
   if (context.ordering_state != nullptr && context.options.ordering.use_history) {

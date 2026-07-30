@@ -26,17 +26,16 @@ reports.
 For `choose_move`, deterministic best-move, corner-preference, and
 immediate-flip-preference draws are resolved before analysis because their
 inputs only depend on the legal candidate mask, configuration, and caller-owned
-key. When the result is known to remain rank one, the midgame uses single-PV
-reporting: search still visits every legal root move, but non-best siblings may
-keep bounds instead of being re-searched solely to publish exact scores. An
-explicit `analyze_root` call, a forced corner, or a non-best draw retains exact
-all-root reporting. The fast path is also disabled when normalized ProbCut has
-a calibrated depth reachable below the requested root depth, because a
-selective scout bound may require the full-window root re-search to correct a
-false cut. A configured profile whose shallow root limit cannot reach any such
-depth remains on the fast path. Root exact-endgame solves retain all-root
-reporting so their complete solved candidate set remains available for
-diagnostics.
+key. When the result is known to remain rank one, search uses single-PV
+reporting. Midgame search still visits every legal root move, but non-best
+siblings may keep bounds instead of being re-searched solely to publish exact
+scores. Exact root search publishes only its solved best move. An explicit
+`analyze_root` call, a forced corner, or a non-best draw retains exact all-root
+reporting. The fast path is disabled when normalized ProbCut has a calibrated
+depth reachable below the requested root depth, because a selective scout bound
+may require the full-window root re-search to correct a false cut. A configured
+profile whose shallow root limit cannot reach any such depth remains on the
+fast path.
 
 `data/opponent/difficulty-v1.json` is the shared profile source. The Web app
 loads its labels and engine parameters at build time; the native difficulty
@@ -69,7 +68,9 @@ configured eligible set.
 Level 1 therefore always takes an available corner and otherwise treats a
 large immediate capture as attractive. Those visible beginner heuristics fade
 level by level while the search-best rate rises. Level 10 has both preferences
-disabled and always chooses the best move found by the bounded play search.
+disabled, always chooses the best move found by the bounded play search, and
+switches to a best-only exact-score root solve from thirteen empties. Lower
+levels keep exact root solving disabled.
 
 `analysis_profiles.coach` is not a playable level and is not exposed by the
 opening screen. It may be used by a future coaching flow with wider limits;
@@ -123,8 +124,8 @@ under `docs/experiments/`.
 * Level 10 applies neither human-style preference and always selects search
   rank one.
 * A non-best selection only uses exact all-root scores; a rank-one selection
-  may use bounded sibling reports only when selective ProbCut cannot run below
-  the root at the requested depth.
+  may use bounded midgame siblings or best-only exact-root reporting when
+  selective ProbCut cannot run below the root at the requested depth.
 * Level configuration changes are made in the shared profile, not duplicated
   in React or the Worker.
 * The coach profile is separate from all playable levels.

@@ -13,19 +13,19 @@ namespace {
 constexpr std::uint8_t kExactPvsMinimumEmpties = 9;
 
 template <typename EndgamePolicy>
-ExactEndgameTtProbe probe_tt_with_policy(EndgameContext* context, Depth remaining_empties,
-                                         Score alpha, Score beta) {
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
-    return probe_exact_score_endgame_tt(context, remaining_empties, alpha, beta);
+ExactEndgameTtProbe probe_tt_with_policy(EndgameContext* context, board_core::Bitboard legal_moves,
+                                         Depth remaining_empties, Score alpha, Score beta) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
+    return probe_exact_score_endgame_tt(context, legal_moves, remaining_empties, alpha, beta);
   }
-  return probe_wld_endgame_tt(context, remaining_empties, alpha, beta);
+  return probe_wld_endgame_tt(context, legal_moves, remaining_empties, alpha, beta);
 }
 
 template <typename EndgamePolicy>
 void store_tt_with_policy(EndgameContext* context, Depth remaining_empties, Score score,
                           BoundType bound,
                           std::optional<board_core::Move> best_move = std::nullopt) {
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
     store_exact_score_endgame_tt(context, remaining_empties, score, bound, best_move);
   } else {
     store_wld_endgame_tt(context, remaining_empties, score, bound, best_move);
@@ -99,7 +99,7 @@ SearchNodeResult endgame_search_with_policy(EndgameContext* context, Score alpha
   }
 
   std::optional<EndgameStabilityCutoffCandidate> stability_candidate;
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
     stability_candidate = probe_endgame_stability(context, alpha, beta, empties);
     if (stability_candidate.has_value() &&
         context->options.endgame.stability_mode == EndgameStabilityMode::cutoff) {
@@ -129,10 +129,15 @@ endgame_search_after_stability_with_policy(EndgameContext* context, Score alpha,
   const Depth remaining_empties = static_cast<Depth>(empties);
 
   EndgameStackFrame& frame = context->stack[ply];
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
     if (small_endgame_policy == SmallEndgamePolicy::enabled && empties <= 4) {
       return *try_exact_score_small_empty(context, alpha, beta, empties, ply, small_endgame_policy,
                                           original_alpha, original_beta);
+    }
+  } else {
+    if (small_endgame_policy == SmallEndgamePolicy::enabled && empties <= 4) {
+      return *try_wld_small_empty(context, alpha, beta, empties, ply, small_endgame_policy,
+                                  original_alpha, original_beta);
     }
   }
 
@@ -141,18 +146,24 @@ endgame_search_after_stability_with_policy(EndgameContext* context, Score alpha,
     return endgame_terminal<EndgamePolicy>(context, empties);
   }
 
-  const ExactEndgameTtProbe tt_probe =
-      probe_tt_with_policy<EndgamePolicy>(context, remaining_empties, alpha, beta);
+  const ExactEndgameTtProbe tt_probe = probe_tt_with_policy<EndgamePolicy>(
+      context, frame.legal_moves, remaining_empties, alpha, beta);
   if (tt_probe.cutoff_score.has_value()) {
     return SearchNodeResult::completed(SearchValue{
         .score = *tt_probe.cutoff_score,
     });
   }
 
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
     if (std::optional<SearchNodeResult> small_empty =
             try_exact_score_small_empty(context, alpha, beta, empties, ply, small_endgame_policy,
                                         original_alpha, original_beta)) {
+      return *small_empty;
+    }
+  } else {
+    if (std::optional<SearchNodeResult> small_empty =
+            try_wld_small_empty(context, alpha, beta, empties, ply, small_endgame_policy,
+                                original_alpha, original_beta)) {
       return *small_empty;
     }
   }
@@ -190,7 +201,7 @@ endgame_search_after_stability_with_policy(EndgameContext* context, Score alpha,
 
     const board_core::Move move = frame.moves.moves[move_index];
     SearchNodeResult child = SearchNodeResult::stopped();
-    if constexpr (EndgamePolicy::kUsesSmallEmpty) {
+    if constexpr (EndgamePolicy::kScoreDomainIsExact) {
       const bool use_null_window = context->options.endgame.use_endgame_pvs && move_index > 0 &&
                                    empties >= kExactPvsMinimumEmpties && alpha + 1 < beta;
       if (use_null_window) {
@@ -270,6 +281,10 @@ SearchNodeResult exact_score_terminal(EndgameContext* context, std::uint8_t empt
   return endgame_terminal<ExactScoreEndgamePolicy>(context, empties);
 }
 
+SearchNodeResult wld_terminal(EndgameContext* context, std::uint8_t empties) {
+  return endgame_terminal<WldEndgamePolicy>(context, empties);
+}
+
 SearchNodeResult search_exact_score_endgame_child(EndgameContext* context, board_core::Move move,
                                                   Score alpha, Score beta, std::uint8_t empties,
                                                   Ply ply,
@@ -279,9 +294,10 @@ SearchNodeResult search_exact_score_endgame_child(EndgameContext* context, board
 }
 
 SearchNodeResult search_wld_endgame_child(EndgameContext* context, board_core::Move move,
-                                          Score alpha, Score beta, std::uint8_t empties, Ply ply) {
+                                          Score alpha, Score beta, std::uint8_t empties, Ply ply,
+                                          SmallEndgamePolicy small_endgame_policy) {
   return search_endgame_child_with_policy<WldEndgamePolicy>(context, move, alpha, beta, empties,
-                                                            ply, SmallEndgamePolicy::generic_only);
+                                                            ply, small_endgame_policy);
 }
 
 SearchNodeResult exact_score_search_with_policy(EndgameContext* context, Score alpha, Score beta,
@@ -303,8 +319,14 @@ SearchNodeResult exact_score_search(EndgameContext* context, Score alpha, Score 
 
 SearchNodeResult wld_search(EndgameContext* context, Score alpha, Score beta, std::uint8_t empties,
                             Ply ply) {
+  return wld_search_with_policy(context, alpha, beta, empties, ply, SmallEndgamePolicy::enabled);
+}
+
+SearchNodeResult wld_search_with_policy(EndgameContext* context, Score alpha, Score beta,
+                                        std::uint8_t empties, Ply ply,
+                                        SmallEndgamePolicy small_endgame_policy) {
   return endgame_search_with_policy<WldEndgamePolicy>(context, alpha, beta, empties, ply,
-                                                      SmallEndgamePolicy::generic_only);
+                                                      small_endgame_policy);
 }
 
 } // namespace vibe_othello::search::internal

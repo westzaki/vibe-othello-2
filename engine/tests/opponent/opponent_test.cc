@@ -347,7 +347,7 @@ TEST_CASE("rank-one opponent draw keeps exact sibling reports with ProbCut", "[o
                       }));
 }
 
-TEST_CASE("rank-one opponent exact root retains every solved candidate", "[opponent]") {
+TEST_CASE("rank-one opponent exact root uses best-only reporting", "[opponent]") {
   const std::optional<board_core::Position> parsed = board_core::parse_position(
       "WWWWWWW./BBBBBW../BBWBWWWW/BBBBBWWB/BWBBWWWB/BBBWB.WW/BBBBBBWW/BBBWWWWW b");
   REQUIRE(parsed.has_value());
@@ -360,21 +360,57 @@ TEST_CASE("rank-one opponent exact root retains every solved candidate", "[oppon
           },
       .selection = SelectionConfig{},
   };
+  DiscDiffEvaluator optimized_evaluator;
+  DiscDiffEvaluator reference_evaluator;
+  search::SearchSession optimized_session;
+  search::SearchSession reference_session;
+
+  const MoveResult result = choose_move(optimized_session, *parsed, optimized_evaluator, config, 0);
+  const search::SearchResult reference =
+      search::search_iterative(reference_session, *parsed, reference_evaluator,
+                               config.search.limits, search_options_for_config(config.search));
+
+  REQUIRE(result.status == MoveStatus::ok);
+  REQUIRE(result.selected_rank == 1);
+  REQUIRE(result.move == result.search.best_move);
+  REQUIRE(result.move == reference.best_move);
+  REQUIRE(result.search.score == reference.score);
+  REQUIRE(result.search.score_kind == search::ScoreKind::exact_disc_diff);
+  REQUIRE(result.search.exact);
+  REQUIRE_FALSE(result.complete_candidate_set);
+  REQUIRE(result.candidate_count == 1);
+  REQUIRE(result.search.root_moves.size() == 1);
+  REQUIRE(result.search.root_moves[0].move == result.move);
+  REQUIRE(result.search.root_moves[0].exact);
+  REQUIRE(result.search.root_moves[0].bound == search::BoundType::exact);
+  REQUIRE(result.search.nodes < reference.nodes);
+}
+
+TEST_CASE("interrupted rank-one exact root falls back to a legal best move", "[opponent]") {
+  const std::optional<board_core::Position> parsed = board_core::parse_position(
+      "WWWWWWW./BBBBBW../BBWBWWWW/BBBBBWWB/BWBBWWWB/BBBWB.WW/BBBBBBWW/BBBWWWWW b");
+  REQUIRE(parsed.has_value());
+  const Config config{
+      .search =
+          SearchConfig{
+              .limits = search::SearchLimits{.max_depth = 64, .max_nodes = 1},
+              .preset = SearchPreset::normal,
+              .exact_endgame_empties = 4,
+          },
+      .selection = SelectionConfig{},
+  };
   DiscDiffEvaluator evaluator;
   search::SearchSession session;
 
   const MoveResult result = choose_move(session, *parsed, evaluator, config, 0);
 
   REQUIRE(result.status == MoveStatus::ok);
-  REQUIRE(result.selected_rank == 1);
+  REQUIRE(result.search.stopped);
+  REQUIRE_FALSE(result.search.exact);
+  REQUIRE(result.move.has_value());
   REQUIRE(result.move == result.search.best_move);
-  REQUIRE(result.complete_candidate_set);
-  REQUIRE(result.candidate_count > 1);
-  REQUIRE(result.search.root_moves.size() == result.candidate_count);
-  REQUIRE(std::all_of(result.search.root_moves.begin(), result.search.root_moves.end(),
-                      [](const search::RootMoveInfo& root_move) {
-                        return root_move.exact && root_move.bound == search::BoundType::exact;
-                      }));
+  REQUIRE(result.selected_rank == 1);
+  REQUIRE((board_core::legal_moves(*parsed) & board_core::bit(result.move->square)) != 0);
 }
 
 TEST_CASE("opponent rejects malformed selection and unbounded search configs", "[opponent]") {

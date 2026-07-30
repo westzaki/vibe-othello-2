@@ -52,12 +52,13 @@ Score root_alpha_with_policy(bool best_only_reporting, board_core::Move move, Sc
 }
 
 template <typename EndgamePolicy>
-std::optional<board_core::Move> probe_root_tt_best_move_with_policy(EndgameContext* context,
-                                                                    Depth completed_depth) {
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
-    return probe_exact_score_endgame_root_tt_best_move(context, completed_depth);
+std::optional<board_core::Move>
+probe_root_tt_best_move_with_policy(EndgameContext* context, board_core::Bitboard legal_moves,
+                                    Depth completed_depth) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
+    return probe_exact_score_endgame_root_tt_best_move(context, legal_moves, completed_depth);
   }
-  return probe_wld_endgame_root_tt_best_move(context, completed_depth);
+  return probe_wld_endgame_root_tt_best_move(context, legal_moves, completed_depth);
 }
 
 template <typename EndgamePolicy>
@@ -65,7 +66,7 @@ MoveList root_endgame_moves_with_policy(EndgameContext* context, Depth completed
                                         std::uint8_t root_empties,
                                         SmallEndgamePolicy small_endgame_policy,
                                         board_core::Bitboard legal_moves) {
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
     if (small_endgame_policy == SmallEndgamePolicy::enabled && root_empties == 1) {
       MoveList root_moves{};
       if (legal_moves != 0) {
@@ -84,7 +85,7 @@ MoveList root_endgame_moves_with_policy(EndgameContext* context, Depth completed
     }
 
     const std::optional<board_core::Move> root_tt_best_move =
-        probe_root_tt_best_move_with_policy<EndgamePolicy>(context, completed_depth);
+        probe_root_tt_best_move_with_policy<EndgamePolicy>(context, legal_moves, completed_depth);
     return order_endgame_moves(
         context->position_state.position, legal_moves,
         EndgameOrderingHints{.tt_best_move = root_tt_best_move,
@@ -93,7 +94,7 @@ MoveList root_endgame_moves_with_policy(EndgameContext* context, Depth completed
   }
 
   const std::optional<board_core::Move> root_tt_best_move =
-      probe_root_tt_best_move_with_policy<EndgamePolicy>(context, completed_depth);
+      probe_root_tt_best_move_with_policy<EndgamePolicy>(context, legal_moves, completed_depth);
   return order_endgame_moves(
       context->position_state.position, legal_moves,
       EndgameOrderingHints{
@@ -106,11 +107,11 @@ template <typename EndgamePolicy>
 SearchNodeResult search_root_child_with_policy(EndgameContext* context, board_core::Move move,
                                                Score alpha, Score beta, std::uint8_t empties,
                                                Ply ply, SmallEndgamePolicy small_endgame_policy) {
-  if constexpr (EndgamePolicy::kUsesSmallEmpty) {
+  if constexpr (EndgamePolicy::kScoreDomainIsExact) {
     return search_exact_score_endgame_child(context, move, alpha, beta, empties, ply,
                                             small_endgame_policy);
   }
-  return search_wld_endgame_child(context, move, alpha, beta, empties, ply);
+  return search_wld_endgame_child(context, move, alpha, beta, empties, ply, small_endgame_policy);
 }
 
 template <typename EndgamePolicy>
@@ -335,8 +336,17 @@ SearchResult solve_exact_endgame(board_core::Position position, SearchLimits lim
 SearchResult solve_wld_endgame(board_core::Position position, SearchLimits limits,
                                SearchOptions options, TranspositionTable* tt,
                                SearchLimitState* limit_state) {
-  return solve_root_endgame_with_policy<WldEndgamePolicy>(
-      position, limits, options, tt, SmallEndgamePolicy::generic_only, limit_state);
+  return solve_wld_endgame_with_small_endgame_policy(position, limits, options, tt,
+                                                     SmallEndgamePolicy::enabled, limit_state);
+}
+
+SearchResult solve_wld_endgame_with_small_endgame_policy(board_core::Position position,
+                                                         SearchLimits limits, SearchOptions options,
+                                                         TranspositionTable* tt,
+                                                         SmallEndgamePolicy small_endgame_policy,
+                                                         SearchLimitState* limit_state) {
+  return solve_root_endgame_with_policy<WldEndgamePolicy>(position, limits, options, tt,
+                                                          small_endgame_policy, limit_state);
 }
 
 SearchResult solve_exact_endgame_with_small_endgame_policy(board_core::Position position,

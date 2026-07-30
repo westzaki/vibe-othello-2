@@ -1326,8 +1326,11 @@ Killer and history heuristics are auxiliary ordering signals.
 IID remains available at the exact-handoff boundary, where its ordering hint can
 still pay for itself. Once the nominal horizon reaches at least two placements
 past that boundary, IID is skipped because the exact solver supplies the leaf
-result and the reduced-depth probe becomes redundant. Killer and history
-ordering remain enabled across this transition.
+result and the reduced-depth probe becomes redundant. Killer ordering is
+disabled as soon as the nominal horizon reaches the exact handoff because its
+ply-local hint can work against the endgame solver's dedicated mobility and
+parity ordering; killer updates are disabled over the same nodes. History
+ordering remains enabled across this transition.
 
 ## Othello-Specific Ordering
 
@@ -1391,16 +1394,16 @@ Endgame thresholds must be configurable and benchmarked.
 
 ## Specialized Endgame Routines
 
-Specialized exact-score routines replace generic recursion for zero through
-eight empty squares. The one-empty path counts the last move's flips directly;
-five-to-eight-empty search avoids generic mobility scoring and can partition
-branches by odd/even empty-region parity.
+Specialized exact-score and WLD routines replace generic recursion for zero
+through eight empty squares. The one-empty path counts the last move's flips
+directly; five-to-eight-empty search avoids generic mobility scoring and can
+partition branches by odd/even empty-region parity. WLD converts terminal disc
+margins into its loss/draw/win domain while keeping its TT entries separate.
 
 They must preserve exact score semantics.
 
-They must be tested against the generic solver.
-
-WLD currently keeps the generic recursion.
+They must be tested against the generic solver. Both score domains keep generic
+recursion above eight empty squares.
 
 ## Selective Search
 
