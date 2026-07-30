@@ -9,6 +9,11 @@ import { UNDO_SETTING_STORAGE_KEY } from "./providers/UndoSettingsProvider";
 import App from "./App";
 
 const storedValues = new Map<string, string>();
+const scrollToMock = vi.fn();
+Object.defineProperty(window, "scrollTo", {
+  configurable: true,
+  value: scrollToMock,
+});
 Object.defineProperty(window, "localStorage", {
   configurable: true,
   value: {
@@ -56,6 +61,7 @@ describe("App routing", () => {
   beforeEach(() => {
     window.history.replaceState(null, "", "/");
     window.localStorage.clear();
+    scrollToMock.mockClear();
   });
 
   it("carries the opening selection into the game route and returns", async () => {
@@ -80,6 +86,18 @@ describe("App routing", () => {
     await user.click(screen.getByRole("button", { name: "オープニングにもどる" }));
     expect(await screen.findByRole("heading", { name: "Vibe Othello" })).toBeInTheDocument();
     expect(window.location.hash).toBe("#/");
+  });
+
+  it("resets the scroll position when the route changes", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    scrollToMock.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "スタート" }));
+
+    expect(await screen.findByRole("heading", { name: "対戦画面" })).toBeInTheDocument();
+    expect(scrollToMock).toHaveBeenCalledWith(0, 0);
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 
   it("redirects a direct game URL without configuration to the opening route", async () => {

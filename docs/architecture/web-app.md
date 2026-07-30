@@ -35,6 +35,7 @@ The current app supports:
 * human Black/White selection with automatic CPU turns and acknowledged passes
 * optional undo of the latest local move or latest human move in a CPU game
 * prominent undo and resignation actions above the board, with undo gated by its setting
+* confirmation before restart or resignation can discard an active game
 * ten CPU levels backed by the shared opponent profile set
 * optional on-demand coach analysis during the human turn in CPU games
 * live absolute-color disc counts and terminal winner display
@@ -182,10 +183,16 @@ The game-flow provider separately owns an in-memory opening setup draft and the
 configuration of an active game. Navigating between the opening and settings
 routes therefore preserves mode, human color, and CPU level without treating
 those unfinished selections as a started game or persisting them across reloads.
+Route transitions reset the document scroll position before paint and focus the new
+screen's main landmark for keyboard and assistive-technology users. The game screen
+uses a side-by-side HUD and board layout on short landscape and wide desktop
+viewports; portrait and narrower layouts retain the vertical game flow.
 The board compares consecutive snapshots only to identify the newly occupied
 square and changed-color squares for presentation; the Worker snapshot remains
 the source of truth for which discs actually flipped. Short placement and flip
 tones are synthesized with the Web Audio API, so no audio asset is fetched.
+After the final color-change animation ends, the board clears the transient
+two-face feedback markup and returns the affected discs to their static form.
 Before enabling the next turn, applying the next automatic action, or showing a
 terminal result, turn orchestration keeps each move snapshot visible through the
 computed end of its staggered color-change sequence.
@@ -283,7 +290,9 @@ It does not evaluate the hidden human-move position before CPU search, because
 the UI no longer compares adjacent evaluations or renders a move comment,
 keeping the bar height stable across turns. The raw heuristic value is
 available only in collapsed details and is labeled black-perspective and
-uncalibrated. Exact results map a Black win to the full Black side of the bar, a
+uncalibrated. The collapsed-detail slot keeps the same reserved height while the
+first request is idle, loading, ready, or failed, preventing evaluation arrival
+from moving the action controls or board. Exact results map a Black win to the full Black side of the bar, a
 White win to the full White side, and a draw to the midpoint; final disc
 difference remains in collapsed details. Neither route claims calibrated win
 probability.

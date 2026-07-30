@@ -99,4 +99,34 @@ describe("EvaluationBar", () => {
     expect(screen.getByText("形勢を表示できません")).toBeInTheDocument();
     expect(screen.getByText("対局は続けられます")).toBeInTheDocument();
   });
+
+  it("keeps the details slot mounted while the first evaluation loads", () => {
+    const { rerender } = render(
+      <EvaluationBar
+        config={{ mode: "twoPlayers" }}
+        evaluation={null}
+        stage={null}
+        loading
+        failed={false}
+      />,
+    );
+
+    const placeholder = screen.getByText("評価の詳細");
+    const detailsSlot = placeholder.parentElement;
+    expect(placeholder).toHaveAttribute("aria-hidden", "true");
+
+    rerender(
+      <EvaluationBar
+        config={{ mode: "twoPlayers" }}
+        evaluation={evaluation(8)}
+        stage={1}
+        loading={false}
+        failed={false}
+      />,
+    );
+
+    const summary = screen.getByText("評価の詳細");
+    expect(summary).toBeInstanceOf(HTMLElement);
+    expect(summary.closest("details")?.parentElement).toBe(detailsSlot);
+  });
 });

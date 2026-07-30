@@ -11,11 +11,14 @@
   --color-cocoa: #4c3d35;
   --color-cocoa-soft: #7b6a5f;
   --color-mint: #55c99a;
-  --color-mint-dark: #238665;
+  --color-mint-dark: #166a4a;
   --color-mint-soft: #c9f2df;
   --color-pink: #ff7994;
-  --color-pink-dark: #c94f6b;
+  --color-pink-dark: #94314a;
   --color-pink-soft: #ffd2dc;
+  --color-pink-action-light: #c43d61;
+  --color-pink-action: #aa2f50;
+  --color-pink-action-dark: #7d203a;
   --color-yellow: #ffd86b;
   --color-red: #d94f5c;
   --shadow-card: 0 20px 50px rgb(92 69 49 / 0.13);
@@ -27,6 +30,7 @@
 
 html {
   min-width: 320px;
+  scrollbar-gutter: stable;
   background: var(--color-cream);
 }
 
@@ -34,6 +38,11 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100svh;
+}
+
+main:focus {
+  outline: none;
 }
 
 button,

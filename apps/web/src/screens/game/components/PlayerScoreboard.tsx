@@ -24,6 +24,7 @@ export function PlayerScoreboard({
       <PlayerCard
         color="black"
         label={playerLabel(config, "black")}
+        compactLabel={compactPlayerLabel(config, "black")}
         count={snapshot?.discCounts.black ?? "—"}
         active={
           turnReady &&
@@ -37,6 +38,7 @@ export function PlayerScoreboard({
       <PlayerCard
         color="white"
         label={playerLabel(config, "white")}
+        compactLabel={compactPlayerLabel(config, "white")}
         count={snapshot?.discCounts.white ?? "—"}
         active={
           turnReady &&
@@ -51,11 +53,18 @@ export function PlayerScoreboard({
 interface PlayerCardProps {
   color: DiscColor;
   label: string;
+  compactLabel: string;
   count: number | string;
   active: boolean;
 }
 
-function PlayerCard({ color, label, count, active }: PlayerCardProps) {
+function PlayerCard({
+  color,
+  label,
+  compactLabel,
+  count,
+  active,
+}: PlayerCardProps) {
   return (
     <article className={`${styles.playerCard} ${active ? styles.playerActive : ""}`}>
       <span
@@ -63,12 +72,22 @@ function PlayerCard({ color, label, count, active }: PlayerCardProps) {
         aria-hidden="true"
       />
       <div className={styles.playerName}>
-        <strong>{label}</strong>
+        <strong className={styles.playerNameFull}>{label}</strong>
+        <strong className={styles.playerNameCompact} aria-hidden="true">
+          {compactLabel}
+        </strong>
       </div>
       <strong className={styles.score}>{count}</strong>
       {active ? <span className={styles.turnFlag}>手番</span> : null}
     </article>
   );
+}
+
+function compactPlayerLabel(config: GameConfig, color: DiscColor): string {
+  if (config.mode === "twoPlayers") {
+    return color === "black" ? "P1" : "P2";
+  }
+  return playerLabel(config, color);
 }
 
 function playerDiscClass(color: DiscColor): string {

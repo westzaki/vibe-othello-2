@@ -67,5 +67,7 @@ describe("PlayerScoreboard", () => {
     );
 
     expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
+    expect(screen.getByText("P1")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("P2")).toHaveAttribute("aria-hidden", "true");
   });
 });

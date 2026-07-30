@@ -1,9 +1,12 @@
+import type { Ref } from "react";
+
 import styles from "./GameActions.module.css";
 
 interface GameActionsProps {
   undoEnabled: boolean;
   hasUndoHistory: boolean;
   undoAvailable: boolean;
+  resignButtonRef?: Ref<HTMLButtonElement>;
   onUndo: () => void;
   onResign: () => void;
 }
@@ -12,6 +15,7 @@ export function GameActions({
   undoEnabled,
   hasUndoHistory,
   undoAvailable,
+  resignButtonRef,
   onUndo,
   onResign,
 }: GameActionsProps) {
@@ -40,6 +44,7 @@ export function GameActions({
         </button>
       ) : null}
       <button
+        ref={resignButtonRef}
         className={`${styles.actionButton} ${styles.resignButton}`}
         type="button"
         aria-label="まいった"

@@ -413,9 +413,13 @@
   margin: 0 auto;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(180deg, #ff8fa6, var(--color-pink));
+  background: linear-gradient(
+    180deg,
+    var(--color-pink-action-light),
+    var(--color-pink-action)
+  );
   box-shadow:
-    0 8px 0 var(--color-pink-dark),
+    0 8px 0 var(--color-pink-action-dark),
     0 14px 24px rgb(201 79 107 / 0.2);
   color: #fff;
   cursor: pointer;
@@ -431,13 +435,13 @@
 .startButton:hover {
   transform: translateY(-2px);
   box-shadow:
-    0 10px 0 var(--color-pink-dark),
+    0 10px 0 var(--color-pink-action-dark),
     0 16px 26px rgb(201 79 107 / 0.24);
 }
 
 .startButton:active {
   transform: translateY(5px);
-  box-shadow: 0 3px 0 var(--color-pink-dark);
+  box-shadow: 0 3px 0 var(--color-pink-action-dark);
 }
 
 .arrow {
