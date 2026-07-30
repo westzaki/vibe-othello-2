@@ -383,19 +383,65 @@ TEST_CASE("rank-one opponent exact root uses best-only reporting", "[opponent]")
   REQUIRE(result.search.root_moves[0].move == result.move);
   REQUIRE(result.search.root_moves[0].exact);
   REQUIRE(result.search.root_moves[0].bound == search::BoundType::exact);
-  REQUIRE(result.search.nodes < reference.nodes);
+  REQUIRE(result.search.stats.endgame_nodes < reference.stats.endgame_nodes);
+
+  REQUIRE(reference.root_moves.size() > 1);
+  REQUIRE(reference.root_moves[0].nodes > 0);
+  const search::NodeCount fallback_nodes = result.search.nodes - result.search.stats.endgame_nodes;
+  Config interrupted_config = config;
+  interrupted_config.search.limits.max_nodes = fallback_nodes + 2 + reference.root_moves[0].nodes;
+  search::SearchSession interrupted_session;
+  DiscDiffEvaluator interrupted_evaluator;
+  const MoveResult interrupted =
+      choose_move(interrupted_session, *parsed, interrupted_evaluator, interrupted_config, 0);
+
+  REQUIRE(interrupted.status == MoveStatus::ok);
+  REQUIRE(interrupted.search.stopped);
+  REQUIRE_FALSE(interrupted.search.exact);
+  REQUIRE(interrupted.search.score_kind == search::ScoreKind::exact_disc_diff);
+  REQUIRE(interrupted.search.stats.endgame_nodes == 2 + reference.root_moves[0].nodes);
+  REQUIRE(interrupted.search.root_moves.size() == 1);
+  REQUIRE(interrupted.search.root_moves[0] == reference.root_moves[0]);
+  REQUIRE(interrupted.move == interrupted.search.root_moves[0].move);
 }
 
-TEST_CASE("interrupted rank-one exact root falls back to a legal best move", "[opponent]") {
+TEST_CASE("interrupted rank-one exact root falls back to the completed depth-five move",
+          "[opponent]") {
   const std::optional<board_core::Position> parsed = board_core::parse_position(
-      "WWWWWWW./BBBBBW../BBWBWWWW/BBBBBWWB/BWBBWWWB/BBBWB.WW/BBBBBBWW/BBBWWWWW b");
+      "WWWWWB../.WWWBW../BBWBBW../BWWBB.W./BWBBBWW./BWBBB.W./.WWWWB../BW.WWWWW b");
   REQUIRE(parsed.has_value());
+  const SearchConfig fallback_config{
+      .limits = search::SearchLimits{.max_depth = 5},
+      .preset = SearchPreset::normal,
+      .exact_endgame_empties = 16,
+  };
+  search::SearchOptions fallback_options = search_options_for_config(fallback_config);
+  fallback_options.endgame.exact_endgame = false;
+  fallback_options.reporting.multi_pv = 1;
+  fallback_options.probcut_options = {};
+  DiscDiffEvaluator fallback_evaluator;
+  search::SearchSession fallback_session;
+  const search::SearchResult fallback = search::search_iterative(
+      fallback_session, *parsed, fallback_evaluator, fallback_config.limits, fallback_options);
+  REQUIRE_FALSE(fallback.stopped);
+  REQUIRE(fallback.completed_depth == 5);
+  REQUIRE(fallback.best_move.has_value());
+
+  const board_core::Bitboard legal_moves = board_core::legal_moves(*parsed);
+  const board_core::Move first_legal = board_core::make_move(
+      board_core::square_from_index(static_cast<std::uint8_t>(std::countr_zero(legal_moves))));
+  REQUIRE(fallback.best_move != first_legal);
+
   const Config config{
       .search =
           SearchConfig{
-              .limits = search::SearchLimits{.max_depth = 64, .max_nodes = 1},
+              .limits =
+                  search::SearchLimits{
+                      .max_depth = 5,
+                      .max_nodes = fallback.nodes + 1,
+                  },
               .preset = SearchPreset::normal,
-              .exact_endgame_empties = 4,
+              .exact_endgame_empties = 16,
           },
       .selection = SelectionConfig{},
   };
@@ -407,10 +453,14 @@ TEST_CASE("interrupted rank-one exact root falls back to a legal best move", "[o
   REQUIRE(result.status == MoveStatus::ok);
   REQUIRE(result.search.stopped);
   REQUIRE_FALSE(result.search.exact);
-  REQUIRE(result.move.has_value());
+  REQUIRE(result.search.score_kind == search::ScoreKind::heuristic);
+  REQUIRE(result.search.completed_depth == 5);
+  REQUIRE(result.search.nodes == fallback.nodes + 1);
+  REQUIRE(result.search.stats.endgame_nodes == 1);
+  REQUIRE(result.move == fallback.best_move);
+  REQUIRE(result.move != first_legal);
   REQUIRE(result.move == result.search.best_move);
   REQUIRE(result.selected_rank == 1);
-  REQUIRE((board_core::legal_moves(*parsed) & board_core::bit(result.move->square)) != 0);
 }
 
 TEST_CASE("opponent rejects malformed selection and unbounded search configs", "[opponent]") {

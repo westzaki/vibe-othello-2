@@ -59,6 +59,11 @@ struct EndgameSearchOptions {
   std::uint8_t endgame_wld_empties = 0;
   // Zero reuses endgame_exact_empties for backward-compatible root triggering.
   std::uint8_t root_exact_endgame_empties = 0;
+  // Before a root-triggered exact solve, complete iterative heuristic search
+  // through this depth and retain it if exact search cannot complete a root
+  // move. Both stages share the caller's node and time limits. Zero disables
+  // the fallback stage.
+  Depth root_exact_fallback_depth = 0;
   EndgameStabilityMode stability_mode = EndgameStabilityMode::cutoff;
 
   friend constexpr bool operator==(const EndgameSearchOptions&,

@@ -7,6 +7,7 @@
 #include <bit>
 #include <chrono>
 #include <optional>
+#include <utility>
 
 namespace vibe_othello::search {
 namespace internal {
@@ -634,14 +635,72 @@ SearchResult search_iterative(SearchSession& session, board_core::Position posit
   const Depth max_depth = limits.max_depth < 0 ? Depth{0} : limits.max_depth;
   const internal::ResolvedSearchOptions resolved_options =
       internal::normalize_search_options(options);
+  const bool use_wld_endgame = internal::should_use_wld_endgame(position, resolved_options);
+  const bool use_exact_endgame = internal::should_use_exact_endgame(position, resolved_options);
+
+  if (use_exact_endgame && resolved_options.endgame.root_exact_fallback_depth > 0 &&
+      !board_core::is_terminal(position)) {
+    SearchOptions fallback_options = options;
+    fallback_options.mode = SearchMode::move;
+    fallback_options.endgame.exact_endgame = false;
+    fallback_options.endgame.endgame_wld_empties = 0;
+    fallback_options.endgame.root_exact_fallback_depth = 0;
+    fallback_options.probcut_options = {};
+    SearchLimits fallback_limits = limits;
+    fallback_limits.max_depth = resolved_options.endgame.root_exact_fallback_depth;
+    SearchResult fallback =
+        search_iterative(session, position, evaluator, fallback_limits, fallback_options);
+
+    const auto fallback_elapsed =
+        std::chrono::ceil<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+    bool has_remaining_budget = !fallback.stopped;
+    SearchLimits exact_limits = limits;
+    if (limits.max_nodes != 0) {
+      if (fallback.nodes >= limits.max_nodes) {
+        has_remaining_budget = false;
+      } else {
+        exact_limits.max_nodes = limits.max_nodes - fallback.nodes;
+      }
+    }
+    if (limits.max_time.count() > 0) {
+      if (fallback_elapsed >= limits.max_time) {
+        has_remaining_budget = false;
+      } else {
+        exact_limits.max_time = limits.max_time - fallback_elapsed;
+      }
+    }
+
+    if (!has_remaining_budget) {
+      fallback.stopped = true;
+      fallback.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now() - start);
+      return fallback;
+    }
+
+    SearchOptions exact_options = options;
+    exact_options.endgame.root_exact_fallback_depth = 0;
+    SearchResult exact =
+        search_iterative(session, position, evaluator, exact_limits, exact_options);
+    SearchStats combined_stats = fallback.stats;
+    internal::add_stats(&combined_stats, exact.stats);
+    const bool exact_root_completed = exact.exact || !exact.root_moves.empty();
+    SearchResult result = exact_root_completed ? std::move(exact) : std::move(fallback);
+    result.stats = std::move(combined_stats);
+    result.nodes = result.stats.nodes;
+    result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - start);
+    if (!exact_root_completed) {
+      result.stopped = true;
+    }
+    return result;
+  }
+
   std::optional<internal::ShadowCalibrationRun> shadow_calibration =
       internal::make_shadow_calibration_run(position, resolved_options.selective);
   internal::ShadowCalibrationRun* shadow_run =
       shadow_calibration.has_value() ? &*shadow_calibration : nullptr;
   internal::SearchLimitState limit_state = internal::initialize_limit_state(limits);
   SearchStats total_stats{};
-  const bool use_wld_endgame = internal::should_use_wld_endgame(position, resolved_options);
-  const bool use_exact_endgame = internal::should_use_exact_endgame(position, resolved_options);
   const internal::SearchSemanticDomain semantic_domain =
       use_wld_endgame     ? internal::SearchSemanticDomain::wld_endgame
       : use_exact_endgame ? internal::SearchSemanticDomain::exact_endgame

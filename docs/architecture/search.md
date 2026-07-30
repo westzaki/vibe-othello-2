@@ -341,6 +341,7 @@ struct EndgameSearchOptions {
   std::uint8_t endgame_exact_empties;
   std::uint8_t endgame_wld_empties;
   std::uint8_t root_exact_endgame_empties;
+  Depth root_exact_fallback_depth;
   EndgameStabilityMode stability_mode;
 };
 
@@ -519,6 +520,13 @@ returns final disc-difference margins. Its root threshold is
 `endgame.endgame_exact_empties`. The latter continues to control internal
 midgame-leaf handoff, so callers can widen root solving without changing the
 calibrated internal search boundary.
+
+When `endgame.root_exact_fallback_depth` is positive, root-triggered exact
+search first completes heuristic iterative search through that depth. Exact
+search then receives only the remaining node and time budget. A completed exact
+root move takes precedence; if exact search stops before completing any root
+move, the last completed heuristic result is returned. Direct exact APIs bypass
+this staging option.
 
 ## Direct Exact Endgame API
 

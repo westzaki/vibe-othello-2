@@ -16,4 +16,5 @@ search-best probability rises with level, while corner promotion and immediate
 flip-count preference fall with level. Level 1 always promotes an available
 corner and always uses flip count to order a non-best draw. Level 10 applies no
 such preference, always selects the bounded search's best move, and enables a
-best-only exact-score root solve from thirteen empties.
+best-only exact-score root solve from thirteen empties after preserving the
+completed depth-five result as a fallback within the same limits.

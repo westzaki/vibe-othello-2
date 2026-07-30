@@ -348,9 +348,11 @@ falls from 1,000 to 0 permille, and the chance of ranking non-best candidates by
 immediate flips falls from 1,000 to 0 permille. When neither preference changes
 the choice, non-best candidates use descending triangular weights by search
 rank. Level 1 is therefore corner-first and greedily values visible captures;
-level 10 always uses search rank one and switches to a best-only exact-score
-root solve from thirteen empties. A fresh game seed plus ply makes probabilistic
-choices varied across games and reproducible within native measurements.
+level 10 always uses search rank one and, from thirteen empties, saves the
+completed depth-five result before attempting a best-only exact-score root
+solve with the remaining part of the same 150 ms budget. A fresh game seed plus
+ply makes probabilistic choices varied across games and reproducible within
+native measurements.
 
 The separate `analysis_profiles.coach` entry has a wider 500,000-node/1500 ms
 hard search. It powers an explicit coach-button request and is not available as

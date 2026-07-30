@@ -891,6 +891,14 @@ The `multi_pv == 1` path may use root alpha-beta windows to avoid producing
 unneeded exact root move reports. The published best move, score, and PV must
 still be exact when the result is not stopped.
 
+Callers may request a bounded heuristic fallback before root-triggered exact
+search with `endgame.root_exact_fallback_depth`. Both stages share the original
+node and time limits. If exact search stops after completing at least one root
+move, its exact lower-bound result remains authoritative. If it stops earlier,
+the last completed heuristic depth is returned instead of the emergency
+square-index move. Direct exact APIs remain evaluator-free and do not stage a
+fallback.
+
 ## Statistics
 
 Existing stats should be used first.
