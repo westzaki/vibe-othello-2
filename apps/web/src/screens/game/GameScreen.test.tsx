@@ -361,6 +361,90 @@ describe("GameScreen coach integration", () => {
     expect(screen.getByRole("button", { name: "↻ もう一度" })).toHaveFocus();
   });
 
+  it("mounts a pending pass dialog only after resignation confirmation closes", async () => {
+    const user = userEvent.setup();
+    useGameSessionMock.mockReturnValue({
+      state: {
+        phase: "working",
+        operation: "cpu",
+        snapshot: {
+          ...snapshot,
+          positionKey: "white:before-pass-cpu-move",
+          sideToMove: "white",
+          discCounts: { black: 16, white: 12 },
+        },
+        error: null,
+      },
+      coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
+      play: vi.fn(),
+      restart: vi.fn().mockResolvedValue(undefined),
+      undo: vi.fn(),
+      canUndo: true,
+      confirmPass: vi.fn(),
+      askCoach: vi.fn(),
+    });
+
+    const rendered = render(
+      <GameScreen
+        config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "まいった" }));
+    const confirmation = screen.getByRole("alertdialog", {
+      name: "対戦をおわりますか？",
+    });
+
+    useGameSessionMock.mockReturnValue({
+      state: {
+        phase: "working",
+        operation: "pass",
+        snapshot: {
+          ...snapshot,
+          positionKey: "black:must-pass",
+          legalMoves: [],
+          hasLegalMove: false,
+          discCounts: { black: 14, white: 15 },
+        },
+        error: null,
+      },
+      coachState: { phase: "idle" },
+      evaluationState: { phase: "idle" },
+      play: vi.fn(),
+      restart: vi.fn().mockResolvedValue(undefined),
+      undo: vi.fn(),
+      canUndo: true,
+      confirmPass: vi.fn(),
+      askCoach: vi.fn(),
+    });
+    rendered.rerender(
+      <GameScreen
+        config={{ mode: "cpu", humanColor: "black", difficulty: 5, coachEnabled: false }}
+        soundEnabled
+        evaluationBarVisible
+        undoEnabled
+        onExit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("alertdialog")).toBe(confirmation);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "OK" })).not.toBeInTheDocument();
+    expect(confirmation).toContainElement(document.activeElement as HTMLElement);
+
+    await user.click(screen.getByRole("button", { name: "対局を続ける" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "あなた（黒）はパス" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OK" })).toHaveFocus();
+  });
+
   it("makes the game behind the pass dialog inert and restores move focus", async () => {
     const user = userEvent.setup();
     const confirmPass = vi.fn();

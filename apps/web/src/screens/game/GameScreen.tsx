@@ -126,7 +126,7 @@ export function GameScreen({
     const trigger = confirmationTriggerRef.current;
     confirmationTriggerRef.current = null;
     setPendingAction(null);
-    if (!resultVisible) {
+    if (!resultVisible && !passVisible) {
       queueMicrotask(() => trigger?.focus());
     }
   }
@@ -240,11 +240,13 @@ export function GameScreen({
               />
               <GameStatusBanner state={state} />
             </div>
-            <GameEventOverlay
-              state={state}
-              config={config}
-              onConfirmPass={handleConfirmPass}
-            />
+            {!confirmationVisible ? (
+              <GameEventOverlay
+                state={state}
+                config={config}
+                onConfirmPass={handleConfirmPass}
+              />
+            ) : null}
           </div>
 
           {config.mode === "cpu" && config.coachEnabled ? (
